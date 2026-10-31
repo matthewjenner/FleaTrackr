@@ -1,4 +1,5 @@
 using FleaTrackr.Core.Models;
+using FleaTrackr.Core.Pricing;
 
 namespace FleaTrackr.Core;
 
@@ -37,6 +38,12 @@ public interface ITarkovApi
     /// consume it, fetched in a single request.
     /// </summary>
     Task<ItemTrades> GetItemTradesAsync(string id, GameMode mode, CancellationToken ct = default);
+
+    /// <summary>
+    /// The flea market's current listing-fee rates for the economy. Live game data - they change
+    /// between patches and during no-fee events - so fee estimates must use these, never constants.
+    /// </summary>
+    Task<FleaFeeRates> GetFleaFeeRatesAsync(GameMode mode, CancellationToken ct = default);
 
     /// <summary>Flea price history for the given item over the last <paramref name="days"/> days.</summary>
     Task<IReadOnlyList<HistoricalPricePoint>> GetPriceHistoryAsync(

@@ -174,6 +174,13 @@ mid-write never corrupts a file:
   costs one conditional request per refresh, not one per item.
 - **Flea price is not a vendor entry in the data**: read it from `Item.FleaSell`/`FleaBuy`, which
   the mapper synthesizes (see API integration). Do not read `lastLowPrice` directly for "flea sell".
+- **Flea fee rates are live game data - never hard-code them.** `ITarkovApi.GetFleaFeeRatesAsync`
+  serves `fleaMarket.sellOfferFeeRate`/`sellRequirementFeeRate` (game `RagFair.communityItemTax`
+  / `communityRequirementTax`), 0.05 each in October 2026 (older builds: 0.03). `FleaFee` is the
+  one fee implementation; `SweetSpot`, `FlipFinder`, and `ProfitCalculator` all go through it.
+  The formula's shape is community knowledge (tarkov.dev and SPT agree) but is not verified
+  against game 1.2, and rounding is unverified (+/- a rouble or two). SPT data predates 1.0 and
+  SPT is shut down - do not treat it as current. The only real check is an in-game listing fee.
 - **Prices can be null** (item not currently on flea, or fresh wipe) - handle nulls in the UI.
 - **Avalonia 12 API differences** (bite when following older samples): `TextBox.Watermark` is
   obsolete - use `PlaceholderText`; `IsVisible` does NOT coerce an int (e.g. a collection `Count`)

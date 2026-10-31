@@ -321,7 +321,7 @@
 
                                 <TextBlock FontSize="12" TextWrapping="Wrap"
                                            Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
-                                           Text="The fee here is an estimate. The in-game flea market listing window shows the exact fee before you confirm - check it there." />
+                                           Text="The fee here is an estimate: it uses the game's current fee rates, but assumes an item in full condition with no attachments, and may be off by a rouble or two from rounding. The in-game flea market listing window shows the exact fee before you confirm - check it there." />
                             </StackPanel>
                         </Border>
                     </StackPanel>

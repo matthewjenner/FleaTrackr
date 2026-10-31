@@ -1,24 +1,22 @@
 namespace FleaTrackr.Core.Pricing;
 
 /// <summary>
-/// Finds the flea listing price that nets the most roubles after the sales fee (the "sweet spot").
+/// Finds the flea listing price that nets the most roubles after the listing fee (the "sweet spot").
 ///
-/// With VO = base value, VR = list price, r = VR/VO and m = 1 - discount, the fee is
+/// With VO = base value, VR = list price, r = VR/VO, m = 1 - discount, and the live fee rates
+/// Ti/Tr, the fee per item is (see <see cref="FleaFee"/>, which this uses for every rouble figure)
 ///
-///   fee = m * 0.03 * VO * (4^PO + r * 4^PR)
+///   fee = m * VO * (Ti * 4^PO + Tr * r * 4^PR)
 ///     PO = log10(1/r), raised to ^1.08 when r &lt; 1
 ///     PR = log10(r),   raised to ^1.08 when r &gt;= 1
 ///
-/// (the same BSG formula as <see cref="FleaFee"/>). The fee grows faster than the price at high
-/// markups, so net = VR - fee rises to a single peak and then falls: past the peak, asking more
-/// keeps less. Everything here works in "units of base value" (divide roubles by VO) so the peak
-/// ratio depends only on the discount, then scales back to roubles per item. Fee scales linearly
-/// with quantity, so stack totals are per-item values times the count.
+/// The fee grows faster than the price at high markups, so net = VR - fee rises to a single peak
+/// and then falls: past the peak, asking more keeps less. The peak search works in "units of base
+/// value" (divide roubles by VO), where the peak ratio depends only on the discount and the rates;
+/// rouble results then come from <see cref="FleaFee.Calculate"/>, including its rounding.
 /// </summary>
 public static class SweetSpot
 {
-    private const double FeeRate = 0.03;
-
     /// <summary>Net within this fraction of the maximum counts as the "flat band" around the peak.</summary>
     public const double FlatBandTolerance = 0.02;
 
@@ -28,8 +26,11 @@ public static class SweetSpot
     /// <summary>Multipliers of base value shown in the price ladder, before the peak rows are added.</summary>
     private static readonly double[] LadderRatios = [5, 10, 25, 50, 75, 100];
 
-    /// <summary>Fee for one item listed at ratio <paramref name="r"/>, in units of base value.</summary>
-    public static double FeeUnits(double r, double m)
+    /// <summary>
+    /// Fee for one item listed at ratio <paramref name="r"/>, in units of base value, before the
+    /// fee is rounded. The continuous form the peak search needs.
+    /// </summary>
+    public static double FeeUnits(double r, double m, FleaFeeRates rates)
     {
         double x = Math.Log10(r);
         double po, pr;
@@ -43,30 +44,30 @@ public static class SweetSpot
             po = Math.Pow(Math.Log10(1 / r), 1.08);
             pr = x;
         }
-        return m * FeeRate * (Math.Pow(4, po) + r * Math.Pow(4, pr));
+        return m * (rates.OfferRate * Math.Pow(4, po) + rates.RequirementRate * r * Math.Pow(4, pr));
     }
 
     /// <summary>Net for one item listed at ratio <paramref name="r"/>, in units of base value.</summary>
-    public static double NetUnits(double r, double m) => r - FeeUnits(r, m);
+    public static double NetUnits(double r, double m, FleaFeeRates rates) => r - FeeUnits(r, m, rates);
 
     /// <summary>
-    /// The ratio r (list price / base value) that maximizes net, or null when there is no fee
-    /// (m &lt;= 0) and so no peak - net then just grows with price. Net is unimodal for r &gt;= 1, so a
-    /// ternary search converges on it.
+    /// The ratio r (list price / base value) that maximizes net, or null when the price-driven part
+    /// of the fee is zero (a 100% discount, or a no-fee event) - net then just grows with price, so
+    /// there is no peak. Net is unimodal for r &gt;= 1, so a ternary search converges on it.
     /// </summary>
-    public static double? PeakRatio(double m)
+    public static double? PeakRatio(double m, FleaFeeRates rates)
     {
-        if (m <= 0) return null;
+        if (m <= 0 || rates.RequirementRate <= 0) return null;
 
-        // Very high discounts push the peak past the usual bound; widen until net is falling there.
+        // Low fees push the peak past the usual bound; widen until net is falling there.
         double hi = InitialSearchCeiling;
-        while (NetUnits(hi, m) > NetUnits(hi / 2, m) && hi < 1e12) hi *= 10;
+        while (NetUnits(hi, m, rates) > NetUnits(hi / 2, m, rates) && hi < 1e12) hi *= 10;
 
         double lo = 1;
         for (int i = 0; i < 200; i++)
         {
             double a = lo + (hi - lo) / 3, b = hi - (hi - lo) / 3;
-            if (NetUnits(a, m) < NetUnits(b, m)) lo = a;
+            if (NetUnits(a, m, rates) < NetUnits(b, m, rates)) lo = a;
             else hi = b;
         }
         return (lo + hi) / 2;
@@ -76,14 +77,8 @@ public static class SweetSpot
     public static double Multiplier(double discountPercent) => 1 - Math.Clamp(discountPercent, 0, 100) / 100.0;
 
     /// <summary>Fee, net, and fee share for one item of <paramref name="basePrice"/> listed at <paramref name="listPrice"/>.</summary>
-    public static PricePoint Evaluate(int basePrice, long listPrice, double discountPercent)
-    {
-        double m = Multiplier(discountPercent);
-        long fee = basePrice > 0 && listPrice > 0
-            ? (long)Math.Round(FeeUnits((double)listPrice / basePrice, m) * basePrice)
-            : 0;
-        return new PricePoint(listPrice, fee);
-    }
+    public static PricePoint Evaluate(int basePrice, long listPrice, FleaFeeRates rates, double discountPercent) =>
+        new(listPrice, FleaFee.Calculate(basePrice, listPrice, rates, discountPercent));
 
     /// <summary>
     /// The full sweet-spot analysis for one item. Returns null when <paramref name="basePrice"/> is
@@ -91,41 +86,51 @@ public static class SweetSpot
     /// buyers will pay, if known; <paramref name="considered"/> is a price the user is weighing.
     /// </summary>
     public static SweetSpotResult? Calculate(
-        int basePrice, double discountPercent, long? ceiling = null, long? considered = null, int quantity = 1)
+        int basePrice, FleaFeeRates rates, double discountPercent,
+        long? ceiling = null, long? considered = null, int quantity = 1)
     {
         if (basePrice <= 0) return null;
         quantity = Math.Max(1, quantity);
         double m = Multiplier(discountPercent);
-        double? peakRatio = PeakRatio(m);
+        double? peakRatio = PeakRatio(m, rates);
 
         PricePoint? peak = null;
         PriceBand? band = null;
         if (peakRatio is { } pr)
         {
-            peak = Evaluate(basePrice, (long)Math.Round(pr * basePrice), discountPercent);
-            band = FlatBand(basePrice, m, pr);
+            peak = Evaluate(basePrice, (long)Math.Round(pr * basePrice), rates, discountPercent);
+            band = FlatBand(basePrice, m, rates, pr);
         }
 
         long? validCeiling = ceiling is > 0 ? ceiling : null;
-        (PricePoint? recommended, RecommendationReason reason) = Recommend(basePrice, discountPercent, peak, validCeiling);
+        (PricePoint? recommended, RecommendationReason reason) =
+            Recommend(basePrice, rates, discountPercent, peak, validCeiling);
 
         PricePoint? consideredPoint = considered is > 0
-            ? Evaluate(basePrice, considered.Value, discountPercent)
+            ? Evaluate(basePrice, considered.Value, rates, discountPercent)
             : null;
+
+        // The fee formula rounds the whole stack's fee once, so stack totals are computed directly.
+        long? StackNet(PricePoint? point) => point is null
+            ? null
+            : FleaFee.NetSale(basePrice, point.ListPrice, rates, discountPercent, quantity);
 
         return new SweetSpotResult
         {
             BasePrice = basePrice,
+            Rates = rates,
             DiscountPercent = Math.Clamp(discountPercent, 0, 100),
             Quantity = quantity,
             Peak = peak,
             FlatBand = band,
             Ceiling = validCeiling,
-            CeilingPoint = validCeiling is { } c ? Evaluate(basePrice, c, discountPercent) : null,
+            CeilingPoint = validCeiling is { } c ? Evaluate(basePrice, c, rates, discountPercent) : null,
             Recommended = recommended,
             Reason = reason,
             Considered = consideredPoint,
-            Ladder = BuildLadder(basePrice, discountPercent, peak),
+            RecommendedStackNet = StackNet(recommended),
+            ConsideredStackNet = StackNet(consideredPoint),
+            Ladder = BuildLadder(basePrice, rates, discountPercent, peak),
         };
     }
 
@@ -133,29 +138,30 @@ public static class SweetSpot
     /// Net-vs-price samples for charting, from base value up to <paramref name="maxPrice"/>. Evenly
     /// spaced in price so the curve's shape reads naturally on a linear axis.
     /// </summary>
-    public static IReadOnlyList<PricePoint> Curve(int basePrice, double discountPercent, long maxPrice, int samples = 160)
+    public static IReadOnlyList<PricePoint> Curve(
+        int basePrice, FleaFeeRates rates, double discountPercent, long maxPrice, int samples = 160)
     {
         if (basePrice <= 0 || maxPrice <= basePrice || samples < 2) return [];
         var points = new List<PricePoint>(samples);
         for (int i = 0; i < samples; i++)
         {
             long price = basePrice + (long)Math.Round((maxPrice - basePrice) * (double)i / (samples - 1));
-            points.Add(Evaluate(basePrice, price, discountPercent));
+            points.Add(Evaluate(basePrice, price, rates, discountPercent));
         }
         return points;
     }
 
     private static (PricePoint?, RecommendationReason) Recommend(
-        int basePrice, double discountPercent, PricePoint? peak, long? ceiling)
+        int basePrice, FleaFeeRates rates, double discountPercent, PricePoint? peak, long? ceiling)
     {
         if (peak is null)
             return ceiling is { } c
-                ? (Evaluate(basePrice, c, discountPercent), RecommendationReason.NoFeeUseCeiling)
+                ? (Evaluate(basePrice, c, rates, discountPercent), RecommendationReason.NoFeeUseCeiling)
                 : (null, RecommendationReason.NoFeeNoPeak);
 
         if (ceiling is null) return (peak, RecommendationReason.Peak);
         if (ceiling.Value < peak.ListPrice)
-            return (Evaluate(basePrice, ceiling.Value, discountPercent), RecommendationReason.CeilingBelowPeak);
+            return (Evaluate(basePrice, ceiling.Value, rates, discountPercent), RecommendationReason.CeilingBelowPeak);
         return (peak, ceiling.Value > peak.ListPrice
             ? RecommendationReason.PeakBelowCeiling
             : RecommendationReason.Peak);
@@ -165,44 +171,46 @@ public static class SweetSpot
     /// Prices whose net is within <see cref="FlatBandTolerance"/> of the maximum. Net is unimodal,
     /// so each edge is found by bisection on its side of the peak.
     /// </summary>
-    private static PriceBand FlatBand(int basePrice, double m, double peakRatio)
+    private static PriceBand FlatBand(int basePrice, double m, FleaFeeRates rates, double peakRatio)
     {
-        double threshold = NetUnits(peakRatio, m) * (1 - FlatBandTolerance);
+        double threshold = NetUnits(peakRatio, m, rates) * (1 - FlatBandTolerance);
 
         // Lower edge: rising side, between r = 1 and the peak.
         double lo = 1, hi = peakRatio;
         for (int i = 0; i < 100; i++)
         {
             double mid = (lo + hi) / 2;
-            if (NetUnits(mid, m) < threshold) lo = mid; else hi = mid;
+            if (NetUnits(mid, m, rates) < threshold) lo = mid; else hi = mid;
         }
         double low = hi;
 
         // Upper edge: falling side, past the peak (double out until net drops below the threshold).
         lo = peakRatio;
         hi = peakRatio * 2;
-        while (NetUnits(hi, m) >= threshold) hi *= 2;
+        while (NetUnits(hi, m, rates) >= threshold) hi *= 2;
         for (int i = 0; i < 100; i++)
         {
             double mid = (lo + hi) / 2;
-            if (NetUnits(mid, m) >= threshold) lo = mid; else hi = mid;
+            if (NetUnits(mid, m, rates) >= threshold) lo = mid; else hi = mid;
         }
         double high = lo;
 
         return new PriceBand((long)Math.Ceiling(low * basePrice), (long)Math.Floor(high * basePrice));
     }
 
-    private static IReadOnlyList<LadderRow> BuildLadder(int basePrice, double discountPercent, PricePoint? peak)
+    private static IReadOnlyList<LadderRow> BuildLadder(
+        int basePrice, FleaFeeRates rates, double discountPercent, PricePoint? peak)
     {
         var rows = LadderRatios
-            .Select(r => new LadderRow($"{r:0}x", Evaluate(basePrice, (long)Math.Round(r * basePrice), discountPercent), false))
+            .Select(r => new LadderRow($"{r:0}x",
+                Evaluate(basePrice, (long)Math.Round(r * basePrice), rates, discountPercent), false))
             .ToList();
 
         if (peak is not null)
         {
             rows.Add(new LadderRow("Peak", peak, true));
             long overPrice = (long)Math.Round(peak.ListPrice * 1.5);
-            rows.Add(new LadderRow("1.5x peak", Evaluate(basePrice, overPrice, discountPercent), false));
+            rows.Add(new LadderRow("1.5x peak", Evaluate(basePrice, overPrice, rates, discountPercent), false));
         }
 
         return rows.OrderBy(r => r.Point.ListPrice).ToList();
@@ -237,17 +245,21 @@ public enum RecommendationReason
     /// <summary>List at the peak even though buyers would pay more: higher prices net less.</summary>
     PeakBelowCeiling,
 
-    /// <summary>No fee (100% discount): net just grows with price, so there is no peak to recommend.</summary>
+    /// <summary>No price-driven fee (100% discount or a no-fee event): net just grows with price, so there is no peak.</summary>
     NoFeeNoPeak,
 
     /// <summary>No fee: list at whatever buyers will pay.</summary>
     NoFeeUseCeiling,
 }
 
-/// <summary>The output of <see cref="SweetSpot.Calculate"/>. Per-item values; multiply by <see cref="Quantity"/> for a stack.</summary>
+/// <summary>The output of <see cref="SweetSpot.Calculate"/>. Per-item values, plus stack totals for <see cref="Quantity"/>.</summary>
 public sealed record SweetSpotResult
 {
     public required int BasePrice { get; init; }
+
+    /// <summary>The live fee rates the result was computed with.</summary>
+    public required FleaFeeRates Rates { get; init; }
+
     public required double DiscountPercent { get; init; }
     public required int Quantity { get; init; }
 
@@ -275,11 +287,11 @@ public sealed record SweetSpotResult
     public long? ConsideredShortfall =>
         Recommended is { } r && Considered is { } c ? r.Net - c.Net : null;
 
-    /// <summary>Total net for the whole stack at the recommended price.</summary>
-    public long? RecommendedStackNet => Recommended is { } r ? r.Net * Quantity : null;
+    /// <summary>Total net for the whole stack at the recommended price (the stack's fee is rounded once).</summary>
+    public long? RecommendedStackNet { get; init; }
 
     /// <summary>Total net for the whole stack at the considered price.</summary>
-    public long? ConsideredStackNet => Considered is { } c ? c.Net * Quantity : null;
+    public long? ConsideredStackNet { get; init; }
 
     public IReadOnlyList<LadderRow> Ladder { get; init; } = [];
 }

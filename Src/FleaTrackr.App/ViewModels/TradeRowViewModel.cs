@@ -58,9 +58,9 @@ public sealed class TradeRowViewModel
     /// <summary>Profit for sorting; unknown profits sort last.</summary>
     public int? SortKey { get; private init; }
 
-    public static TradeRowViewModel FromBarter(Barter barter, double feeReductionPercent = 0)
+    public static TradeRowViewModel FromBarter(Barter barter, FleaFeeRates rates, double feeReductionPercent = 0)
     {
-        TradeCost cost = ProfitCalculator.ForBarter(barter, feeReductionPercent);
+        TradeCost cost = ProfitCalculator.ForBarter(barter, rates, feeReductionPercent);
         return new TradeRowViewModel(
             $"{barter.TraderName}  (Lvl {barter.TraderLevel})",
             barter.RequiredItems,
@@ -69,9 +69,9 @@ public sealed class TradeRowViewModel
         { SortKey = cost.Profit };
     }
 
-    public static TradeRowViewModel FromCraft(Craft craft, double feeReductionPercent = 0)
+    public static TradeRowViewModel FromCraft(Craft craft, FleaFeeRates rates, double feeReductionPercent = 0)
     {
-        TradeCost cost = ProfitCalculator.ForCraft(craft, feeReductionPercent);
+        TradeCost cost = ProfitCalculator.ForCraft(craft, rates, feeReductionPercent);
         return new TradeRowViewModel(
             $"{craft.StationName}  (Lvl {craft.StationLevel})",
             craft.RequiredItems,

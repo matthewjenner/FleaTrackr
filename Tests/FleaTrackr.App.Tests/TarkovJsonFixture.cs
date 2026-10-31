@@ -29,6 +29,10 @@ public static class TarkovJsonFixture
         }}
         """;
 
+    /// <summary><see cref="Items"/> plus a <c>fleaMarket</c> settings object (the live fee rates).</summary>
+    public static string ItemsWithFleaMarket(string fleaMarketJson) =>
+        Items.TrimEnd()[..^1] + $",\"fleaMarket\":{fleaMarketJson}}}";
+
     public const string ItemNames = """
         {"gpu1 Name":"Graphics card","gpu1 ShortName":"GPU",
          "gpu2 Name":"Graphics card (used)","gpu2 ShortName":"GPU",

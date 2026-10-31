@@ -52,7 +52,7 @@
 
                     <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center"
                                Text="Flea fee discount"
-                               ToolTip.Tip="How much to discount the estimated flea market listing fee, to match your hideout. The Intelligence Center (a hideout module) at level 3 takes 30% off the fee, and a high Hideout Management skill can push that to about 45%. Choose None if you are unsure." />
+                               ToolTip.Tip="How much to discount the estimated flea market listing fee, to match your hideout. The Intelligence Center (a hideout module) at level 3 takes 30% off the fee, and your Hideout Management skill raises that: the discount is 30% x (1 + your Hideout Management level / 100), so 33% at level 10 and 45.3% at the elite level 51. Below Intelligence Center level 3 there is no discount. Choose Custom to enter your exact figure." />
                     <ComboBox Grid.Row="1" Grid.Column="1" MinWidth="200"
                               ItemsSource="{Binding DiscountPresets}" SelectedItem="{Binding SelectedDiscountPreset}"
                               ToolTip.Tip="Pick your fee discount. Choose Custom to enter an exact percentage.">

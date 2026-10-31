@@ -235,9 +235,23 @@ public sealed partial class SearchViewModel : ViewModelBase
             return;
         }
 
-        // Icon and history are independent; load both, tolerating failure of either.
+        // Icon, fee rates, and history are independent; load each, tolerating failure of any.
         SelectedIcon = await ImageLoader.LoadAsync(row.IconLink);
+        await LoadFeeRatesAsync();
         await LoadHistoryAsync(row);
+    }
+
+    /// <summary>Gives the sweet-spot calculator the live fee rates for the current economy.</summary>
+    private async Task LoadFeeRatesAsync()
+    {
+        try
+        {
+            SweetSpot.Rates = await _api.GetFleaFeeRatesAsync(_mode());
+        }
+        catch
+        {
+            // Keep the previous (or last-known) rates; the item data itself already loaded.
+        }
     }
 
     private async Task LoadHistoryAsync(ItemRowViewModel row)

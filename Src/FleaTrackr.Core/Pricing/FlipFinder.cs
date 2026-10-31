@@ -39,14 +39,15 @@ public static class FlipFinder
 {
     /// <summary>
     /// Yields the profitable flip directions for one item (0, 1, or 2), with the trader-to-flea leg
-    /// reported net of the estimated flea fee (discounted by <paramref name="feeReductionPercent"/>).
+    /// reported net of the estimated flea fee at the live <paramref name="rates"/> (discounted by
+    /// <paramref name="feeReductionPercent"/>).
     /// </summary>
-    public static IEnumerable<FlipOpportunity> Find(Item item, double feeReductionPercent = 0)
+    public static IEnumerable<FlipOpportunity> Find(Item item, FleaFeeRates rates, double feeReductionPercent = 0)
     {
         // Buy from the cheapest trader, resell on flea (net of the sales fee).
         if (item.BestTraderBuy is { } traderBuy && item.FleaSell is { } fleaSell)
         {
-            int fee = FleaFee.Calculate(item.BasePrice, fleaSell.PriceRub, feeReductionPercent);
+            int fee = (int)FleaFee.Calculate(item.BasePrice, fleaSell.PriceRub, rates, feeReductionPercent);
             if (fleaSell.PriceRub - fee > traderBuy.PriceRub)
                 yield return new FlipOpportunity(item, FlipDirection.TraderToFlea,
                     traderBuy.Vendor, traderBuy.PriceRub, VendorPrice.FleaMarketVendorName, fleaSell.PriceRub, fee);
@@ -68,7 +69,7 @@ public static class FlipFinder
     /// than the player has are skipped - a flip you cannot list yet is not actionable.
     /// </summary>
     public static IReadOnlyList<FlipOpportunity> FindAll(
-        IEnumerable<Item> items, int minProfit = 1, double feeReductionPercent = 0, int? playerFleaLevel = null)
+        IEnumerable<Item> items, FleaFeeRates rates, int minProfit = 1, double feeReductionPercent = 0, int? playerFleaLevel = null)
     {
         var list = new List<FlipOpportunity>();
         foreach (Item item in items)
@@ -76,7 +77,7 @@ public static class FlipFinder
             if (playerFleaLevel is { } level && item.MinLevelForFlea is { } required && required > level)
                 continue; // locked: can't trade this on the flea market yet
 
-            foreach (FlipOpportunity op in Find(item, feeReductionPercent))
+            foreach (FlipOpportunity op in Find(item, rates, feeReductionPercent))
                 if (op.Profit >= minProfit)
                     list.Add(op);
         }

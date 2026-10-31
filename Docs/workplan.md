@@ -78,6 +78,14 @@ decisions log. Update it as each phase lands.
   HTTP stub (mapping, noFlea, search, PVE paths, ETag revalidation, trades, history window,
   error text, 429 retry).
 
+- [x] **v1.1 - Real flea fee.** The sweet-spot formula supplied with the feature request had no
+  real source (hard-coded 0.03 rates). Fee rates now come live from the game config
+  (`GetFleaFeeRatesAsync`; 0.05 / 0.05 in October 2026), `FleaFee` is the single fee
+  implementation (stack rounded once, discount before rounding), `SweetSpot` delegates to it, and
+  Flip Finder / Barters pass the live rates. Discount presets follow the published rule
+  30% x (1 + Hideout Management / 100): None / 30% / 45.3% / custom. At live rates the sweet spot
+  is ~51.5x base value (was ~108x at 0.03).
+
 ## Decisions log
 
 - **No official EFT API exists** -> use the community tarkov.dev GraphQL API
@@ -102,3 +110,8 @@ decisions log. Update it as each phase lands.
 - **2026-10-31 JSON API**: snapshot rather than per-request calls because the JSON API only serves
   whole datasets; search runs locally (sub-millisecond after the first ~0.5s load). Flea offers
   reproduce GraphQL's semantics exactly so alerts, flips, and profit numbers do not shift.
+- **2026-10-31 flea fee provenance**: rates = live game config via tarkov.dev's data manager
+  (`communityItemTax / 100`), confirmed in its source. Formula shape = tarkov.dev's calculator,
+  which matches SPT's server reimplementation; SPT predates 1.0, so neither is confirmed for 1.2.
+  Rounding differs between them (tarkov.dev: ceil before discount; SPT: round after) - we round
+  after, an unverified choice worth at most a rouble or two. Verify against in-game fees.

@@ -1,5 +1,6 @@
 using FleaTrackr.Core;
 using FleaTrackr.Core.Models;
+using FleaTrackr.Core.Pricing;
 
 namespace FleaTrackr.Core.Tests;
 
@@ -30,6 +31,12 @@ public sealed class FakeTarkovApi : ITarkovApi
         if (history is not null) _history[item.Id] = history.ToList();
         return this;
     }
+
+    /// <summary>The fee rates the fake reports; defaults to the last-known live rates.</summary>
+    public FleaFeeRates FeeRates { get; set; } = FleaFeeRates.LastKnown;
+
+    public Task<FleaFeeRates> GetFleaFeeRatesAsync(GameMode mode, CancellationToken ct = default) =>
+        Task.FromResult(FeeRates);
 
     public Task<IReadOnlyList<Item>> SearchItemsAsync(
         string query, GameMode mode, int limit = 20, CancellationToken ct = default)

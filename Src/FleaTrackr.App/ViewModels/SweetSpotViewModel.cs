@@ -39,6 +39,14 @@ public sealed partial class SweetSpotViewModel : ViewModelBase
     partial void OnConsideredTextChanged(string value) => Recompute();
     partial void OnQuantityTextChanged(string value) => Recompute();
 
+    /// <summary>
+    /// The flea market's live fee rates for the current economy, set by the Search tab once fetched.
+    /// Until then the last-known rates stand in.
+    /// </summary>
+    [ObservableProperty] private FleaFeeRates _rates = FleaFeeRates.LastKnown;
+
+    partial void OnRatesChanged(FleaFeeRates value) => Recompute();
+
     /// <summary>Hint for the ceiling box: the item's current flea price, as a starting point.</summary>
     [ObservableProperty] private string _ceilingPlaceholder = "Optional";
 
@@ -95,7 +103,8 @@ public sealed partial class SweetSpotViewModel : ViewModelBase
     public void Recompute()
     {
         double discount = _settings().FleaFeeReductionPercent;
-        DiscountText = $"Fee discount: {discount.ToString("0.#", Invariant)}% (change it in Settings)";
+        DiscountText = $"Fee rates: {Percent(Rates.OfferRate)} of base value, {Percent(Rates.RequirementRate)} of price (live). "
+            + $"Your discount: {discount.ToString("0.#", Invariant)}% (change it in Settings).";
 
         InputError = null;
         long? basePrice = ParsePrice(BasePriceText, out bool baseBad);
@@ -111,7 +120,7 @@ public sealed partial class SweetSpotViewModel : ViewModelBase
             InputError = "That base value is too large.";
 
         SweetSpotResult? result = InputError is null
-            ? SweetSpot.Calculate((int)basePrice!.Value, discount, ceiling, considered,
+            ? SweetSpot.Calculate((int)basePrice!.Value, Rates, discount, ceiling, considered,
                 (int)Math.Clamp(quantity ?? 1, 1, 1_000_000))
             : null;
         Apply(result);
@@ -183,7 +192,7 @@ public sealed partial class SweetSpotViewModel : ViewModelBase
         if (r.Ceiling is { } c) reach = Math.Max(reach, (long)(c * 1.1));
         if (r.Considered is { } k) reach = Math.Max(reach, (long)(k.ListPrice * 1.1));
 
-        Curve = SweetSpot.Curve(r.BasePrice, r.DiscountPercent, reach);
+        Curve = SweetSpot.Curve(r.BasePrice, r.Rates, r.DiscountPercent, reach);
         ChartPeakPrice = r.Peak?.ListPrice;
         ChartMarkerPrice = r.Considered?.ListPrice;
         ChartBandLow = r.FlatBand?.Low;
@@ -202,7 +211,7 @@ public sealed partial class SweetSpotViewModel : ViewModelBase
             ? $"Do not list higher than the peak: above it the fee grows faster than the price. At your {RubWithUnit(r.Ceiling!.Value)} ceiling the fee would be more than the price - you would lose {RubWithUnit(-r.CeilingPoint.Net)} per item."
             : $"Do not list higher than the peak: above it the fee grows faster than the price. At your {RubWithUnit(r.Ceiling!.Value)} ceiling you would keep only {RubWithUnit(r.CeilingPoint.Net)}, which is {RubWithUnit(r.Peak!.Net - r.CeilingPoint.Net)} less per item.",
         RecommendationReason.NoFeeNoPeak =>
-            "With a 100% fee discount there is no fee, so there is no peak - net simply grows with the price. Enter a ceiling to get a recommendation.",
+            "There is no price-based listing fee right now (a 100% discount or a no-fee event), so there is no peak - net simply grows with the price. Enter a ceiling to get a recommendation.",
         RecommendationReason.NoFeeUseCeiling =>
             "With no fee, list at the highest price buyers will pay.",
         _ => "",
@@ -220,6 +229,7 @@ public sealed partial class SweetSpotViewModel : ViewModelBase
 
     private static string Rub(long value) => value.ToString("N0", Invariant);
     private static string RubWithUnit(long value) => $"{Rub(value)} RUB";
+    private static string Percent(double rate) => (rate * 100).ToString("0.##", Invariant) + "%";
     private static string Share(double fraction) => (fraction * 100).ToString("0.0", Invariant) + "%";
 }
 

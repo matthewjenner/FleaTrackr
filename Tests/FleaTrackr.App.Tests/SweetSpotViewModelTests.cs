@@ -25,7 +25,7 @@ public class SweetSpotViewModelTests
         vm.BasePriceText.Should().Be("10000");
         vm.CeilingPlaceholder.Should().Contain("300,000");
         vm.HasResult.Should().BeTrue();
-        vm.Result!.Peak!.ListPrice.Should().BeCloseTo(1_079_000, 1_000);
+        vm.Result!.Peak!.ListPrice.Should().BeCloseTo(515_300, 500, "about 51.5x base value at the 0.05 live rates");
         vm.RecommendedPriceText.Should().Be(vm.PeakPriceText);
         vm.Ladder.Should().ContainSingle(r => r.IsPeak).Which.Label.Should().Be("Peak");
         vm.Curve.Should().NotBeNullOrEmpty();
@@ -61,7 +61,7 @@ public class SweetSpotViewModelTests
         vm.RecommendationText.Should().Contain("Do not list higher than the peak")
             .And.Contain("you would lose", "at 500x base value the fee exceeds the price");
 
-        vm.CeilingText = "1500000";
+        vm.CeilingText = "700000";
         vm.RecommendationText.Should().Contain("you would keep only").And.NotContain("-");
     }
 
@@ -113,10 +113,27 @@ public class SweetSpotViewModelTests
         vm.DiscountText.Should().Contain("30%");
     }
 
+    [Fact]
+    public void Live_fee_rates_drive_the_result_and_are_shown()
+    {
+        var vm = new SweetSpotViewModel();
+        vm.LoadItem(Gpu);
+        long atLiveRates = vm.Result!.Peak!.ListPrice;
+
+        vm.Rates = new FleaFeeRates(0.03, 0.03);
+
+        vm.Result!.Peak!.ListPrice.Should().BeGreaterThan(atLiveRates, "lower fee rates move the peak higher");
+        vm.DiscountText.Should().Contain("3% of base value").And.Contain("3% of price");
+
+        vm.Rates = new FleaFeeRates(0, 0);
+        vm.Result!.Reason.Should().Be(RecommendationReason.NoFeeNoPeak, "a no-fee event has no peak");
+    }
+
     [Theory]
     [InlineData(0, "None (0%)")]
     [InlineData(30, "30% - Intelligence Center level 3")]
-    [InlineData(45, "45% - Intelligence Center 3 + high Hideout Management")]
+    [InlineData(45.3, "45.3% - Intelligence Center 3 + elite Hideout Management")]
+    [InlineData(45, "Custom...")] // the old 45% preset value now reads as a custom figure
     [InlineData(12.5, "Custom...")]
     public void Discount_preset_matches_the_saved_percent(double percent, string label)
     {

@@ -1,5 +1,6 @@
 using FleaTrackr.Core;
 using FleaTrackr.Core.Models;
+using FleaTrackr.Core.Pricing;
 
 namespace FleaTrackr.App.Tests;
 
@@ -44,6 +45,12 @@ public sealed class FakeApi : ITarkovApi
         _craftsUsing[id] = crafts.ToList();
         return this;
     }
+
+    /// <summary>The fee rates the fake reports; defaults to the last-known live rates.</summary>
+    public FleaFeeRates FeeRates { get; set; } = FleaFeeRates.LastKnown;
+
+    public Task<FleaFeeRates> GetFleaFeeRatesAsync(GameMode mode, CancellationToken ct = default) =>
+        Task.FromResult(FeeRates);
 
     public Task<IReadOnlyList<Item>> SearchItemsAsync(string query, GameMode mode, int limit = 20, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<Item>>(_items.Values.Where(i => i.Name.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList());

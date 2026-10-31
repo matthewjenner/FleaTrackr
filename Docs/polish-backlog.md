@@ -30,6 +30,8 @@ All three Tier 1 items are implemented and tested (`FleaFee` + `FleaFeeTests`, n
   `fee = V0*Ti*4^P0 + VR*Tr*4^PR` with `V0 = basePrice`, `VR = sale price`,
   `P0 = log10(V0/VR)` (raised to ^1.08 when VR<V0), `PR = log10(VR/V0)` (^1.08 when VR>=V0),
   `Ti = Tr = 0.03` (0.03 default; the Intelligence Center reduces it - expose as a setting later).
+  *(Superseded in v1.1: Ti/Tr are now read live from the game config via tarkov.dev - 0.05 as of
+  October 2026 - and the fee is rounded per stack; see `FleaFee`.)*
 
 ### 3. Player flea-level awareness  (effort: S)  [DONE]
 - **What:** With the player level from Settings (#1), flag items whose `MinLevelForFlea` exceeds it -

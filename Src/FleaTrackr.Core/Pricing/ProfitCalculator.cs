@@ -44,15 +44,15 @@ public static class ProfitCalculator
         item.FleaSell?.PriceRub ?? item.BestTraderSell?.PriceRub;
 
     /// <summary>Costs the inputs and values the outputs of a barter, net of the flea fee.</summary>
-    public static TradeCost ForBarter(Barter barter, double feeReductionPercent = 0) =>
-        Compute(barter.RequiredItems, barter.RewardItems, feeReductionPercent);
+    public static TradeCost ForBarter(Barter barter, FleaFeeRates rates, double feeReductionPercent = 0) =>
+        Compute(barter.RequiredItems, barter.RewardItems, rates, feeReductionPercent);
 
     /// <summary>Costs the inputs and values the outputs of a craft, net of the flea fee.</summary>
-    public static TradeCost ForCraft(Craft craft, double feeReductionPercent = 0) =>
-        Compute(craft.RequiredItems, craft.RewardItems, feeReductionPercent);
+    public static TradeCost ForCraft(Craft craft, FleaFeeRates rates, double feeReductionPercent = 0) =>
+        Compute(craft.RequiredItems, craft.RewardItems, rates, feeReductionPercent);
 
     private static TradeCost Compute(
-        IReadOnlyList<ItemStack> required, IReadOnlyList<ItemStack> reward, double feeReductionPercent)
+        IReadOnlyList<ItemStack> required, IReadOnlyList<ItemStack> reward, FleaFeeRates rates, double feeReductionPercent)
     {
         int? input = SumOrNull(required, AcquisitionCost);
 
@@ -62,9 +62,9 @@ public static class ProfitCalculator
             Item item = stack.Item;
             if (item.FleaSell is { } fleaSell)
             {
-                // Sold on flea: gross list value, and the estimated fee to list it.
+                // Sold on flea: gross list value, and the estimated fee to list the whole stack.
                 gross += (long)Math.Round(fleaSell.PriceRub * stack.Count);
-                fee += (long)Math.Round(FleaFee.Calculate(item.BasePrice, fleaSell.PriceRub, feeReductionPercent) * stack.Count);
+                fee += FleaFee.Calculate(item.BasePrice, fleaSell.PriceRub, rates, feeReductionPercent, stack.Count);
             }
             else if (item.BestTraderSell is { } traderSell)
             {

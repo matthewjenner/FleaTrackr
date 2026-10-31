@@ -21,6 +21,14 @@ internal sealed class Envelope<T>
 internal sealed class ItemsPayload
 {
     [JsonPropertyName("items")] public Dictionary<string, ItemDto>? Items { get; set; }
+    [JsonPropertyName("fleaMarket")] public FleaMarketDto? FleaMarket { get; set; }
+}
+
+/// <summary>The flea market's live settings; the two fee rates are the Ti/Tr of the fee formula.</summary>
+internal sealed class FleaMarketDto
+{
+    [JsonPropertyName("sellOfferFeeRate")] public double? SellOfferFeeRate { get; set; }
+    [JsonPropertyName("sellRequirementFeeRate")] public double? SellRequirementFeeRate { get; set; }
 }
 
 internal sealed class ItemDto

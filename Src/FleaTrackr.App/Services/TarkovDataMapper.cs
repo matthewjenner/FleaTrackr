@@ -1,4 +1,5 @@
 using FleaTrackr.Core.Models;
+using FleaTrackr.Core.Pricing;
 
 namespace FleaTrackr.App.Services;
 
@@ -55,6 +56,16 @@ internal static class TarkovDataMapper
             SellFor = sellFor,
         };
     }
+
+    /// <summary>
+    /// The live fee rates from the flea-market settings. Falls back to the last-known rates only if
+    /// the API omits the settings entirely; a rate that is present (even 0, as in a no-fee event) is
+    /// used as-is.
+    /// </summary>
+    public static FleaFeeRates ToFeeRates(FleaMarketDto? dto) =>
+        dto is null
+            ? FleaFeeRates.LastKnown
+            : new FleaFeeRates(dto.SellOfferFeeRate ?? 0, dto.SellRequirementFeeRate ?? 0);
 
     /// <summary>A barter; the JSON API has a single offered item, which becomes the one reward.</summary>
     public static Barter ToBarter(

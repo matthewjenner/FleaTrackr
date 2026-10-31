@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using FleaTrackr.App.Services;
 using FleaTrackr.Core;
 using FleaTrackr.Core.Models;
+using FleaTrackr.Core.Pricing;
 
 namespace FleaTrackr.App.ViewModels;
 
@@ -110,12 +111,13 @@ public sealed partial class BartersCraftsViewModel : ViewModelBase
         try
         {
             ItemTrades trades = await _api.GetItemTradesAsync(row.Item.Id, _mode());
+            FleaFeeRates rates = await _api.GetFleaFeeRatesAsync(_mode());
             double feeReduction = _settings().FleaFeeReductionPercent;
 
-            Fill(Barters, trades.BartersFor.Select(b => TradeRowViewModel.FromBarter(b, feeReduction)));
-            Fill(Crafts, trades.CraftsFor.Select(c => TradeRowViewModel.FromCraft(c, feeReduction)));
-            Fill(UsingBarters, trades.BartersUsing.Select(b => TradeRowViewModel.FromBarter(b, feeReduction)));
-            Fill(UsingCrafts, trades.CraftsUsing.Select(c => TradeRowViewModel.FromCraft(c, feeReduction)));
+            Fill(Barters, trades.BartersFor.Select(b => TradeRowViewModel.FromBarter(b, rates, feeReduction)));
+            Fill(Crafts, trades.CraftsFor.Select(c => TradeRowViewModel.FromCraft(c, rates, feeReduction)));
+            Fill(UsingBarters, trades.BartersUsing.Select(b => TradeRowViewModel.FromBarter(b, rates, feeReduction)));
+            Fill(UsingCrafts, trades.CraftsUsing.Select(c => TradeRowViewModel.FromCraft(c, rates, feeReduction)));
 
             HasBarters = Barters.Count > 0;
             HasCrafts = Crafts.Count > 0;

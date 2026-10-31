@@ -33,12 +33,13 @@ Both PVP and PVE players are served via an in-app economy toggle.
    ranked by profit / ROI. Bounded and paged to respect the API rate limit.
 5. **Sweet-spot listing price** (Search detail pane, v1.1) - the flea list price that nets the
    most after the listing fee. The fee grows faster than the price at high markups, so net peaks
-   (about 108x base value with no discount) and then falls. Shows the peak price/fee/net/fee %,
+   (about 51.5x base value with no discount at the live 5% fee rates) and then falls. Shows the peak price/fee/net/fee %,
    the flat band (net within 2% of the peak), a recommendation that respects an optional market
    ceiling (min(ceiling, peak), warning if the ceiling is past the peak), an optional "price I'm
    considering" comparison, stack totals, a price ladder, and a net-vs-price curve. Base value is
-   prefilled from the item's `basePrice`; the fee discount is the Settings preset (None / 30% /
-   45% / custom). A note reminds the user the in-game listing window shows the exact fee.
+   prefilled from the item's `basePrice`; the fee rates are live game data and the fee
+   discount is the Settings preset (None / 30% / 45.3% / custom). A note says what the estimate
+   assumes and that the in-game listing window shows the exact fee.
 
 ## Product principles
 

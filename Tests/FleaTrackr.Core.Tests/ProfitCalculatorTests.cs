@@ -6,6 +6,8 @@ namespace FleaTrackr.Core.Tests;
 
 public class ProfitCalculatorTests
 {
+    private static readonly FleaFeeRates Live = new(0.05, 0.05);
+
     private static Item ItemWith(string id, int? fleaBuy = null, int? fleaSell = null, int? traderSell = null)
     {
         var buy = new List<VendorPrice>();
@@ -30,7 +32,7 @@ public class ProfitCalculatorTests
             RewardItems = [new ItemStack(ItemWith("LEDX", fleaSell: 500_000), 1)],
         };
 
-        TradeCost cost = ProfitCalculator.ForBarter(barter);
+        TradeCost cost = ProfitCalculator.ForBarter(barter, Live);
 
         cost.InputCost.Should().Be(35_000);
         cost.OutputValue.Should().Be(500_000);
@@ -75,7 +77,7 @@ public class ProfitCalculatorTests
             RewardItems = [new ItemStack(ItemWith("out", fleaSell: 50_000), 1)],
         };
 
-        TradeCost cost = ProfitCalculator.ForCraft(craft);
+        TradeCost cost = ProfitCalculator.ForCraft(craft, Live);
 
         cost.InputCost.Should().BeNull();
         cost.Profit.Should().BeNull();
@@ -97,8 +99,8 @@ public class ProfitCalculatorTests
             RewardItems = [new ItemStack(reward, 1)],
         };
 
-        TradeCost cost = ProfitCalculator.ForBarter(barter);
-        int fee = FleaFee.Calculate(40_000, 500_000);
+        TradeCost cost = ProfitCalculator.ForBarter(barter, Live);
+        int fee = (int)FleaFee.Calculate(40_000, 500_000, Live);
 
         cost.OutputValueGross.Should().Be(500_000);
         cost.FleaFeeTotal.Should().Be(fee).And.NotBe(0);
@@ -117,6 +119,6 @@ public class ProfitCalculatorTests
             RewardItems = [new ItemStack(ItemWith("gun", fleaSell: 45_000), 1)],
         };
 
-        ProfitCalculator.ForBarter(barter).Profit.Should().Be(15_000);
+        ProfitCalculator.ForBarter(barter, Live).Profit.Should().Be(15_000);
     }
 }

@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using FleaTrackr.Core;
 using FleaTrackr.Core.Models;
+using FleaTrackr.Core.Pricing;
 
 namespace FleaTrackr.App.Services;
 
@@ -100,6 +101,12 @@ public sealed class TarkovApiClient : ITarkovApi, IDisposable
         return market.Items.Skip(Math.Max(0, offset)).Take(Math.Max(0, limit)).ToList();
     }
 
+    public async Task<FleaFeeRates> GetFleaFeeRatesAsync(GameMode mode, CancellationToken ct = default)
+    {
+        Market market = await GetMarketAsync(mode, ct);
+        return market.FeeRates;
+    }
+
     public async Task<ItemTrades> GetItemTradesAsync(string id, GameMode mode, CancellationToken ct = default)
     {
         Trades trades = await GetTradesAsync(mode, ct);
@@ -136,8 +143,9 @@ public sealed class TarkovApiClient : ITarkovApi, IDisposable
 
     // ---- Snapshots ----
 
-    /// <summary>All items for one game mode, with names resolved and flea/trader offers attached.</summary>
-    private sealed record Market(IReadOnlyList<Item> Items, IReadOnlyDictionary<string, Item> ById, string Versions);
+    /// <summary>All items for one game mode, with names resolved and flea/trader offers attached, plus the live fee rates.</summary>
+    private sealed record Market(
+        IReadOnlyList<Item> Items, IReadOnlyDictionary<string, Item> ById, FleaFeeRates FeeRates, string Versions);
 
     /// <summary>Barters and crafts indexed by the item they produce and the items they consume.</summary>
     private sealed record Trades(
@@ -180,10 +188,12 @@ public sealed class TarkovApiClient : ITarkovApi, IDisposable
         Dictionary<string, string> traderNameById = TarkovDataMapper.ResolveNames(
             traders.Result.Value?.Data, traderNames.Result.Value?.Data);
 
-        List<Item> list = (items.Result.Value?.Data?.Items ?? [])
+        ItemsPayload? payload = items.Result.Value?.Data;
+        List<Item> list = (payload?.Items ?? [])
             .Values.Select(dto => TarkovDataMapper.ToItem(dto, names, traderNameById))
             .ToList();
-        var market = new Market(list, list.ToDictionary(i => i.Id, StringComparer.Ordinal), versions);
+        var market = new Market(list, list.ToDictionary(i => i.Id, StringComparer.Ordinal),
+            TarkovDataMapper.ToFeeRates(payload?.FleaMarket), versions);
         _markets[mode] = market;
         return market;
     }

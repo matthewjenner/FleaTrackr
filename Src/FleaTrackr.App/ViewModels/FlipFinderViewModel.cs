@@ -74,8 +74,9 @@ public sealed partial class FlipFinderViewModel : ViewModelBase
             }
 
             AppSettings settings = _settings();
+            FleaFeeRates rates = await _api.GetFleaFeeRatesAsync(_mode(), ct);
             _allFlips = FlipFinder.FindAll(
-                items, MinProfit, settings.FleaFeeReductionPercent, settings.PlayerFleaLevel).ToList();
+                items, rates, MinProfit, settings.FleaFeeReductionPercent, settings.PlayerFleaLevel).ToList();
             ApplyView();
 
             StatusMessage = BuildSummary(items.Count, _allFlips.Count);

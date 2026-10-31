@@ -1,6 +1,7 @@
 using System.Net;
 using FleaTrackr.App.Services;
 using FleaTrackr.Core.Models;
+using FleaTrackr.Core.Pricing;
 using AwesomeAssertions;
 
 namespace FleaTrackr.App.Tests;
@@ -93,6 +94,20 @@ public class TarkovApiClientTests
         again.Select(i => i.Id).Should().Equal("gpu1", "bat");
         handler.Requests.Where(r => r.Path == "regular/items").Select(r => r.IfNoneMatch)
             .Should().Equal(null, "\"items-v1\"");
+    }
+
+    [Theory]
+    [InlineData("""{"sellOfferFeeRate":0.04,"sellRequirementFeeRate":0.06}""", 0.04, 0.06)]
+    [InlineData("""{"sellOfferFeeRate":0,"sellRequirementFeeRate":0}""", 0.0, 0.0)] // no-fee event
+    [InlineData(null, 0.05, 0.05)] // settings missing -> last-known rates
+    public async Task Fee_rates_come_from_the_live_flea_market_settings(string? fleaMarket, double offer, double requirement)
+    {
+        string items = fleaMarket is null ? TarkovJsonFixture.Items : TarkovJsonFixture.ItemsWithFleaMarket(fleaMarket);
+        using var client = ClientWith(new StubHttpMessageHandler().WithMarket(items: items));
+
+        FleaFeeRates rates = await client.GetFleaFeeRatesAsync(GameMode.Pvp, Ct);
+
+        rates.Should().Be(new FleaFeeRates(offer, requirement));
     }
 
     [Fact]
