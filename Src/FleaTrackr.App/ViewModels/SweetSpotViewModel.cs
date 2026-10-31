@@ -154,7 +154,8 @@ public sealed partial class SweetSpotViewModel : ViewModelBase
         IsRecommendationWarning = r.Reason == RecommendationReason.PeakBelowCeiling;
         StackText = r.RecommendedStackNet is { } stack
             ? r.Quantity > 1
-                ? $"Stack of {r.Quantity:N0} at that price nets {RubWithUnit(stack)} in total."
+                ? $"Selling {r.Quantity:N0} in one listing: type {RubWithUnit(r.Recommended!.ListPrice * r.Quantity)} in the price box "
+                  + $"(the box takes the total for all {r.Quantity:N0}). You keep {RubWithUnit(stack)} in total."
                 : ""
             : "";
 

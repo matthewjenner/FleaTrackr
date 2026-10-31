@@ -31,14 +31,13 @@ public sealed record FleaFeeRates(double OfferRate, double RequirementRate)
 /// Provenance, so the confidence of each part is clear:
 /// - Ti/Tr are <b>live game config</b> (see <see cref="FleaFeeRates"/>), so they track the current
 ///   game build.
-/// - The formula's shape is the community's published one, implemented identically by tarkov.dev's
-///   calculator (<c>the-hideout/tarkov-dev</c> <c>src/modules/flea-market-fee.mjs</c>) and by SPT's
-///   reimplementation of the server. Neither is confirmed against game 1.2, so it is the best
-///   public knowledge rather than verified fact.
-/// - Rounding is unverified: tarkov.dev rounds up before the discount, SPT rounds to nearest after
-///   it. They differ by at most a rouble or two; this rounds to nearest after the discount.
-/// - The discount is the hideout's: Intelligence Center level 3 takes 30% off, scaled up by the
-///   Hideout Management skill (see <see cref="IntelligenceCenterDiscountPercent"/>).
+/// - <b>Verified in game</b> (1.2, 2026-10-31, see <c>InGameFeeObservationTests</c>): the formula
+///   at, below, and far above base value; the 5% live rates; rounding to the nearest rouble (not
+///   up, as tarkov.dev's calculator does); and packs - the listing box takes the total for the
+///   pack, and the fee is the per-item price's fee for Q items, rounded once.
+/// - <b>Not verified</b>: the discount. Intelligence Center level 3 takes 30% off, scaled up by
+///   the Hideout Management skill (see <see cref="IntelligenceCenterDiscountPercent"/>); that rule
+///   and applying it before rounding come from tarkov.dev's calculator and SPT respectively.
 ///
 /// The game may also value a worn, partly used, or kitted item differently from its base value,
 /// and a few items may carry a per-item fee modifier that tarkov.dev does not publish. The in-game

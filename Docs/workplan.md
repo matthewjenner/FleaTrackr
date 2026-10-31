@@ -115,3 +115,8 @@ decisions log. Update it as each phase lands.
   which matches SPT's server reimplementation; SPT predates 1.0, so neither is confirmed for 1.2.
   Rounding differs between them (tarkov.dev: ceil before discount; SPT: round after) - we round
   after, an unverified choice worth at most a rouble or two. Verify against in-game fees.
+- **2026-10-31 in-game verification**: the user read fees from the 1.2 listing window (no
+  discount). Bolts and Pliers at, below, and far above base value, and a 3-Dry-fuel pack, all
+  match `FleaFee` exactly. 11,209 for a raw 11,209.33 rules out tarkov.dev's round-up, so fees
+  round to nearest. The listing box takes the pack total. Recorded in
+  `InGameFeeObservationTests`. Still unverified: the hideout discount rule.

@@ -204,7 +204,7 @@
                                     <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding BasePriceText}" MinWidth="110"
                                              ToolTip.Tip="Roubles. Prefilled from the selected item's base price." />
                                     <TextBlock Grid.Row="0" Grid.Column="2" Text="Quantity" Classes="label" VerticalAlignment="Center"
-                                               ToolTip.Tip="How many of this item you are selling. The fee is per item, so a stack costs the same per item as a single one." />
+                                               ToolTip.Tip="How many of this item you are selling in one listing. In game, the price box takes the total for the whole stack, and the fee is worked out once for the stack - so the best price per item is the same as for a single one." />
                                     <TextBox Grid.Row="0" Grid.Column="3" Text="{Binding QuantityText}" MinWidth="70"
                                              ToolTip.Tip="Number of items in the stack. Used to show the total roubles you keep." />
                                     <TextBlock Grid.Row="1" Grid.Column="0" Text="Market ceiling" Classes="label" VerticalAlignment="Center"
@@ -321,7 +321,7 @@
 
                                 <TextBlock FontSize="12" TextWrapping="Wrap"
                                            Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
-                                           Text="The fee here is an estimate: it uses the game's current fee rates, but assumes an item in full condition with no attachments, and may be off by a rouble or two from rounding. The in-game flea market listing window shows the exact fee before you confirm - check it there." />
+                                           Text="The fee here is an estimate: it uses the game's current fee rates, but assumes an item in full condition with no attachments, and any hideout discount is applied by a rule not yet checked in game. The in-game flea market listing window shows the exact fee before you confirm - check it there." />
                             </StackPanel>
                         </Border>
                     </StackPanel>

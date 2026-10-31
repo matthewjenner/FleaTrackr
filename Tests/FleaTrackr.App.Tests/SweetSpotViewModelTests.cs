@@ -45,7 +45,7 @@ public class SweetSpotViewModelTests
         vm.RecommendedPriceText.Should().Be("300,000 RUB");
         vm.HasConsidered.Should().BeTrue();
         vm.ConsideredCompareText.Should().Contain("less per item");
-        vm.StackText.Should().Contain("Stack of 3");
+        vm.StackText.Should().Contain("type 900,000 RUB in the price box", "the in-game box takes the total for the stack");
         vm.ChartMarkerPrice.Should().Be(250_000);
     }
 
