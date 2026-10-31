@@ -1,7 +1,7 @@
 using System.Net;
 using FleaTrackr.App.Services;
 using FleaTrackr.Core.Models;
-using FluentAssertions;
+using AwesomeAssertions;
 
 namespace FleaTrackr.App.Tests;
 

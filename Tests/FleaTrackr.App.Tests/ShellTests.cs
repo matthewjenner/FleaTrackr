@@ -4,7 +4,7 @@ using Avalonia.VisualTree;
 using FleaTrackr.App.Services;
 using FleaTrackr.App.ViewModels;
 using FleaTrackr.App.Views;
-using FluentAssertions;
+using AwesomeAssertions;
 
 namespace FleaTrackr.App.Tests;
 

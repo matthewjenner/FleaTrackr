@@ -15,12 +15,12 @@ This file is the quick orientation - read it first.
 ## Stack
 
 - .NET 10, C#
-- Avalonia 12 (UI) - pinned to the 12.x line (currently 12.0.5); the whole Avalonia package
+- Avalonia 12 (UI) - pinned to the 12.x line (currently 12.1.4); the whole Avalonia package
   family (Desktop, Fluent, Inter, DiagnosticsSupport) must move together.
 - CommunityToolkit.Mvvm (MVVM source generators)
 - Velopack (in-app update check + release packaging via the `vpk` CLI in CI)
 - System.Text.Json (settings / watchlist / session serialization)
-- xUnit + FluentAssertions (tests; FluentAssertions pinned to 7.x - see Gotchas)
+- xUnit + AwesomeAssertions (tests; xunit.v3 held on 3.x - see Gotchas)
 
 ## Layout
 
@@ -139,15 +139,19 @@ mid-write never corrupts a file:
 - **Workflow action pins must stay on a supported Node runtime.** Before adding or bumping any
   `uses:` in `.github/workflows/`, verify the current stable major rather than trusting memory -
   check the tag's `action.yml` (`runs.using`) or `gh api repos/<owner>/<repo>/releases/latest`.
-  Majors pinned to Node 20 are deprecated and warn in CI. Current pins: `actions/checkout@v5` and
-  `actions/setup-dotnet@v5` (both Node 24).
+  Majors pinned to Node 20 are deprecated and warn in CI. Current pins: `actions/checkout@v7` and
+  `actions/setup-dotnet@v6` (both Node 24, verified 2026-10-31).
 - The user handles all git adds/commits. `origin` is
   `https://github.com/matthewjenner/FleaTrackr.git`.
 
 ## Gotchas
 
-- **FluentAssertions pinned to 7.x**: 8.x moved to a paid commercial license. Do not bump without
-  the user accepting that license.
+- **AwesomeAssertions, not FluentAssertions**: FluentAssertions 8.x moved to a paid commercial
+  license, so tests use AwesomeAssertions (Apache-2.0 fork of FA 7, same `.Should()` API,
+  `using AwesomeAssertions;`), matching Updatr. Do not reintroduce FluentAssertions.
+- **xunit.v3 held on 3.x**: Avalonia.Headless.XUnit 12.1.4 is built against xunit.v3 3.2.2 and
+  fails discovery (`MissingMethodException` in `AvaloniaFactDiscoverer`) on xunit.v3 4.x. Bump
+  only once an Avalonia.Headless.XUnit release targets xunit 4.
 - **Respect the API rate limit**: cache, batch, and back off. A watchlist of many fast-refresh
   items must still stay under ~60 req/min - coalesce due items into batched queries.
 - **Flea price is not a top-level field**: `avg24hPrice`/`lastLowPrice` exist, but the actual

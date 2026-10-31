@@ -70,6 +70,11 @@ decisions log. Update it as each phase lands.
   persists only plain JSON. All three stores write via `AtomicJson` (temp + move) for crash safety.
 - **Avalonia pinned to 12.0.5** (latest stable, verified July 2026); whole Avalonia family moves
   together. **FluentAssertions pinned 7.x** (8.x is a paid license).
+- **2026-10-31 dependency refresh**: Avalonia 12.0.5 -> 12.1.4, Velopack/vpk 1.2.0 -> 1.2.161,
+  Test SDK 18.11.0, xunit.runner.visualstudio 4.0.1, coverlet 10.1.0. FluentAssertions 7.2.2
+  replaced by **AwesomeAssertions 9.6.0** (Apache-2.0 fork, as in Updatr). **xunit.v3 held at
+  3.2.2**: Avalonia.Headless.XUnit 12.1.4 breaks on xunit.v3 4.x. Core.Tests stay on xunit v2
+  2.9.3 (latest v2).
 - **Game mode** is session state on `AppHost` (toggle without rewriting settings each flip), with
   the persisted default in `AppSettings.GameMode`.
 - **Placeholder icon** copied from PlexTool for P0; replaced with a FleaTrackr icon in P6.

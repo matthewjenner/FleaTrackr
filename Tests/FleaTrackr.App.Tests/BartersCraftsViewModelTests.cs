@@ -1,6 +1,6 @@
 using FleaTrackr.App.ViewModels;
 using FleaTrackr.Core.Models;
-using FluentAssertions;
+using AwesomeAssertions;
 
 namespace FleaTrackr.App.Tests;
 

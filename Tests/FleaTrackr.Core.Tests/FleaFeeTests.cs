@@ -1,5 +1,5 @@
 using FleaTrackr.Core.Pricing;
-using FluentAssertions;
+using AwesomeAssertions;
 
 namespace FleaTrackr.Core.Tests;
 
