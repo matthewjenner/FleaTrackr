@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FleaTrackr.Core;
@@ -7,209 +8,317 @@ using FleaTrackr.Core.Models;
 namespace FleaTrackr.App.Services;
 
 /// <summary>
-/// The live <see cref="ITarkovApi"/> implementation: posts GraphQL to the tarkov.dev API over a
-/// single pooled <see cref="HttpClient"/>, passing the selected <see cref="GameMode"/> as a typed
-/// GraphQL variable. Handles the API's ~60 req/min soft limit by retrying HTTP 429 / transient 5xx
-/// with exponential backoff, and de-dupes bursty single-item lookups through a short-TTL
-/// <see cref="ItemCache"/>. Watchlist batch refreshes bypass the cache and always fetch live.
+/// The live <see cref="ITarkovApi"/> implementation over the tarkov.dev JSON API
+/// (<c>https://json.tarkov.dev</c>). tarkov.dev put its GraphQL API into maintenance mode and points
+/// clients here instead.
+///
+/// The JSON API serves whole datasets per game mode via plain GETs rather than per-query results,
+/// so this client keeps an in-memory <b>snapshot</b>: the full item list (with flea and trader
+/// prices) plus the English names for items and traders. Search, id lookups, watchlist batches, and
+/// Flip Finder pages are all answered from it. The snapshot is revalidated at most once per
+/// <c>cacheTtl</c> with a conditional GET (<c>If-None-Match</c>), which costs an empty 304 when
+/// nothing changed; names, traders, barters, and crafts change rarely and are revalidated less
+/// often. Concurrent callers share one load. HTTP 429 / transient 5xx are retried with exponential
+/// backoff, as before.
 /// </summary>
 public sealed class TarkovApiClient : ITarkovApi, IDisposable
 {
-    private const string Endpoint = "https://api.tarkov.dev/graphql";
+    private const string BaseUrl = "https://json.tarkov.dev/";
     private const int MaxRetries = 4;
 
-    // The set of price/identity fields fetched for every item, wherever it appears.
-    private const string ItemFields = """
-        fragment F on Item {
-          id name shortName basePrice avg24hPrice lastLowPrice low24hPrice high24hPrice
-          changeLast48hPercent lastOfferCount minLevelForFlea updated iconLink wikiLink
-          buyFor { price currency priceRUB vendor { name } }
-          sellFor { price currency priceRUB vendor { name } }
-        }
-        """;
+    /// <summary>Datasets that rarely change (names, traders, stations, barters, crafts).</summary>
+    private static readonly TimeSpan SlowTtl = TimeSpan.FromMinutes(10);
+
+    /// <summary>Price history is per item and only grows; reuse it across chart range switches.</summary>
+    private static readonly TimeSpan HistoryTtl = TimeSpan.FromMinutes(5);
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;
-    private readonly ItemCache _cache;
+    private readonly TimeSpan _ttl;
     private readonly TimeProvider _time;
 
-    /// <param name="http">Shared HttpClient; if null one is created and owned by this client.</param>
-    /// <param name="cacheTtl">How long single-item lookups are cached. Default 15s.</param>
+    // One gate for all loads: callers arriving mid-load wait for it and then reuse its result.
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly Dictionary<string, Resource> _resources = new(StringComparer.Ordinal);
+    private readonly Dictionary<GameMode, Market> _markets = [];
+    private readonly Dictionary<GameMode, Trades> _trades = [];
+
+    /// <param name="http">Shared HttpClient; if null one is created (with response decompression) and owned here.</param>
+    /// <param name="cacheTtl">How long the item snapshot is used before it is revalidated. Default 15s.</param>
     /// <param name="time">Clock, injectable for tests. Defaults to the system clock.</param>
     public TarkovApiClient(HttpClient? http = null, TimeSpan? cacheTtl = null, TimeProvider? time = null)
     {
         _ownsHttp = http is null;
-        _http = http ?? new HttpClient();
-        _cache = new ItemCache(cacheTtl ?? TimeSpan.FromSeconds(15));
+        _http = http ?? CreateHttpClient();
+        _ttl = cacheTtl ?? TimeSpan.FromSeconds(15);
         _time = time ?? TimeProvider.System;
+    }
+
+    private static HttpClient CreateHttpClient()
+    {
+        // The full item list is ~17 MB of JSON but ~1.4 MB brotli-compressed on the wire.
+        var http = new HttpClient(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All });
+        http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("FleaTrackr", AppVersion.Display.TrimStart('v')));
+        return http;
     }
 
     public async Task<IReadOnlyList<Item>> SearchItemsAsync(
         string query, GameMode mode, int limit = 20, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(query)) return [];
+        Market market = await GetMarketAsync(mode, ct);
 
-        const string gql = ItemFields + """
-
-            query Search($name: String!, $mode: GameMode!, $limit: Int!) {
-              items(name: $name, gameMode: $mode, limit: $limit) { ...F }
-            }
-            """;
-
-        ItemsData data = await PostAsync<ItemsData>(gql, new()
-        {
-            ["name"] = query,
-            ["mode"] = mode.ToApiValue(),
-            ["limit"] = limit,
-        }, ct);
-
-        return MapAndCache(data.Items, mode);
+        // Same rule the GraphQL API used: case-insensitive substring of the name or short name.
+        string needle = query.Trim();
+        return market.Items
+            .Where(i => i.Name.Contains(needle, StringComparison.OrdinalIgnoreCase)
+                        || i.ShortName.Contains(needle, StringComparison.OrdinalIgnoreCase))
+            .Take(Math.Max(0, limit))
+            .ToList();
     }
 
     public async Task<Item?> GetItemAsync(string id, GameMode mode, CancellationToken ct = default)
     {
-        if (_cache.TryGet(mode, id, _time.GetUtcNow()) is { } cached) return cached;
-
-        IReadOnlyList<Item> items = await FetchByIdsAsync([id], mode, ct);
-        return items.Count > 0 ? items[0] : null;
+        Market market = await GetMarketAsync(mode, ct);
+        return market.ById.GetValueOrDefault(id);
     }
 
-    public Task<IReadOnlyList<Item>> GetItemsByIdsAsync(
-        IReadOnlyList<string> ids, GameMode mode, CancellationToken ct = default) =>
-        ids.Count == 0 ? Task.FromResult<IReadOnlyList<Item>>([]) : FetchByIdsAsync(ids, mode, ct);
-
-    private async Task<IReadOnlyList<Item>> FetchByIdsAsync(
-        IReadOnlyList<string> ids, GameMode mode, CancellationToken ct)
+    public async Task<IReadOnlyList<Item>> GetItemsByIdsAsync(
+        IReadOnlyList<string> ids, GameMode mode, CancellationToken ct = default)
     {
-        const string gql = ItemFields + """
-
-            query ByIds($ids: [ID]!, $mode: GameMode!) {
-              items(ids: $ids, gameMode: $mode) { ...F }
-            }
-            """;
-
-        ItemsData data = await PostAsync<ItemsData>(gql, new()
-        {
-            ["ids"] = ids,
-            ["mode"] = mode.ToApiValue(),
-        }, ct);
-
-        return MapAndCache(data.Items, mode);
+        if (ids.Count == 0) return [];
+        Market market = await GetMarketAsync(mode, ct);
+        return ids.Select(id => market.ById.GetValueOrDefault(id)).OfType<Item>().ToList();
     }
 
     public async Task<IReadOnlyList<Item>> GetItemsPageAsync(
         int limit, int offset, GameMode mode, CancellationToken ct = default)
     {
-        const string gql = ItemFields + """
-
-            query Page($limit: Int!, $offset: Int!, $mode: GameMode!) {
-              items(limit: $limit, offset: $offset, gameMode: $mode) { ...F }
-            }
-            """;
-
-        ItemsData data = await PostAsync<ItemsData>(gql, new()
-        {
-            ["limit"] = limit,
-            ["offset"] = offset,
-            ["mode"] = mode.ToApiValue(),
-        }, ct);
-
-        return MapAndCache(data.Items, mode);
+        Market market = await GetMarketAsync(mode, ct);
+        return market.Items.Skip(Math.Max(0, offset)).Take(Math.Max(0, limit)).ToList();
     }
 
-    public async Task<ItemTrades> GetItemTradesAsync(
-        string id, GameMode mode, CancellationToken ct = default)
+    public async Task<ItemTrades> GetItemTradesAsync(string id, GameMode mode, CancellationToken ct = default)
     {
-        // barterFields/craftFields are reused across the four "for"/"using" lists.
-        const string gql = ItemFields + """
-
-            fragment B on Barter { trader { name } level
-              requiredItems { count item { ...F } } rewardItems { count item { ...F } } }
-            fragment C on Craft { station { name } level duration
-              requiredItems { count item { ...F } } rewardItems { count item { ...F } } }
-
-            query Trades($ids: [ID]!, $mode: GameMode!) {
-              items(ids: $ids, gameMode: $mode) {
-                bartersFor { ...B }
-                craftsFor { ...C }
-                bartersUsing { ...B }
-                craftsUsing { ...C }
-              }
-            }
-            """;
-
-        ItemsData data = await PostAsync<ItemsData>(gql, new()
-        {
-            ["ids"] = new[] { id },
-            ["mode"] = mode.ToApiValue(),
-        }, ct);
-
-        ItemDto? item = data.Items?.FirstOrDefault();
-        if (item is null) return ItemTrades.Empty;
-
+        Trades trades = await GetTradesAsync(mode, ct);
         return new ItemTrades(
-            (item.BartersFor ?? []).Select(b => b.ToModel()).ToList(),
-            (item.CraftsFor ?? []).Select(c => c.ToModel()).ToList(),
-            (item.BartersUsing ?? []).Select(b => b.ToModel()).ToList(),
-            (item.CraftsUsing ?? []).Select(c => c.ToModel()).ToList());
+            trades.BartersFor.GetValueOrDefault(id) ?? [],
+            trades.CraftsFor.GetValueOrDefault(id) ?? [],
+            trades.BartersUsing.GetValueOrDefault(id) ?? [],
+            trades.CraftsUsing.GetValueOrDefault(id) ?? []);
     }
 
     public async Task<IReadOnlyList<HistoricalPricePoint>> GetPriceHistoryAsync(
         string id, int days, GameMode mode, CancellationToken ct = default)
     {
-        const string gql = """
-            query Hist($id: ID!, $days: Int!, $mode: GameMode!) {
-              historicalItemPrices(id: $id, days: $days, gameMode: $mode) {
-                price priceMin offerCount timestamp
-              }
-            }
-            """;
-
-        HistoryData data = await PostAsync<HistoryData>(gql, new()
+        // The endpoint returns the item's whole history; trim to the requested window here.
+        Fetched<Envelope<List<HistPointDto>>> fetched;
+        await _gate.WaitAsync(ct);
+        try
         {
-            ["id"] = id,
-            ["days"] = days,
-            ["mode"] = mode.ToApiValue(),
-        }, ct);
+            fetched = await GetResourceAsync<Envelope<List<HistPointDto>>>(
+                $"{mode.ToApiValue()}/prices/{Uri.EscapeDataString(id)}", HistoryTtl, ct, notFoundIsEmpty: true);
+        }
+        finally
+        {
+            _gate.Release();
+        }
 
-        return (data.HistoricalItemPrices ?? [])
+        DateTimeOffset cutoff = _time.GetUtcNow() - TimeSpan.FromDays(days);
+        return (fetched.Value?.Data ?? [])
             .Select(p => p.ToModel())
+            .Where(p => p.Timestamp >= cutoff)
             .OrderBy(p => p.Timestamp)
             .ToList();
     }
 
-    private IReadOnlyList<Item> MapAndCache(List<ItemDto>? dtos, GameMode mode)
+    // ---- Snapshots ----
+
+    /// <summary>All items for one game mode, with names resolved and flea/trader offers attached.</summary>
+    private sealed record Market(IReadOnlyList<Item> Items, IReadOnlyDictionary<string, Item> ById, string Versions);
+
+    /// <summary>Barters and crafts indexed by the item they produce and the items they consume.</summary>
+    private sealed record Trades(
+        Dictionary<string, List<Barter>> BartersFor,
+        Dictionary<string, List<Craft>> CraftsFor,
+        Dictionary<string, List<Barter>> BartersUsing,
+        Dictionary<string, List<Craft>> CraftsUsing,
+        string Versions);
+
+    private async Task<Market> GetMarketAsync(GameMode mode, CancellationToken ct)
     {
-        if (dtos is null) return [];
-        DateTimeOffset now = _time.GetUtcNow();
-        var items = new List<Item>(dtos.Count);
-        foreach (ItemDto dto in dtos)
+        await _gate.WaitAsync(ct);
+        try
         {
-            Item item = dto.ToModel();
-            _cache.Set(mode, item, now);
-            items.Add(item);
+            return await LoadMarketAsync(mode, ct);
         }
-        return items;
+        finally
+        {
+            _gate.Release();
+        }
     }
 
-    /// <summary>
-    /// POSTs a GraphQL query + variables, retrying 429 / transient 5xx with exponential backoff,
-    /// and returns the deserialized <c>data</c>. Throws <see cref="TarkovApiException"/> on GraphQL
-    /// errors or after retries are exhausted.
-    /// </summary>
-    private async Task<TData> PostAsync<TData>(
-        string query, Dictionary<string, object?> variables, CancellationToken ct)
+    /// <summary>Revalidates the market's sources and rebuilds it only if one of them changed. Caller holds the gate.</summary>
+    private async Task<Market> LoadMarketAsync(GameMode mode, CancellationToken ct)
     {
-        var body = new { query, variables };
+        string m = mode.ToApiValue();
+        Task<Fetched<Envelope<ItemsPayload>>> items = GetResourceAsync<Envelope<ItemsPayload>>($"{m}/items", _ttl, ct);
+        Task<Fetched<Envelope<Dictionary<string, string>>>> itemNames =
+            GetResourceAsync<Envelope<Dictionary<string, string>>>($"{m}/items_en", SlowTtl, ct);
+        Task<Fetched<Envelope<Dictionary<string, NamedDto>>>> traders =
+            GetResourceAsync<Envelope<Dictionary<string, NamedDto>>>($"{m}/traders", SlowTtl, ct);
+        Task<Fetched<Envelope<Dictionary<string, string>>>> traderNames =
+            GetResourceAsync<Envelope<Dictionary<string, string>>>($"{m}/traders_en", SlowTtl, ct);
+        await Task.WhenAll(items, itemNames, traders, traderNames);
 
+        string versions = $"{items.Result.Version}/{itemNames.Result.Version}/{traders.Result.Version}/{traderNames.Result.Version}";
+        if (_markets.TryGetValue(mode, out Market? current) && current.Versions == versions) return current;
+
+        Dictionary<string, string> names = itemNames.Result.Value?.Data ?? [];
+        Dictionary<string, string> traderNameById = TarkovDataMapper.ResolveNames(
+            traders.Result.Value?.Data, traderNames.Result.Value?.Data);
+
+        List<Item> list = (items.Result.Value?.Data?.Items ?? [])
+            .Values.Select(dto => TarkovDataMapper.ToItem(dto, names, traderNameById))
+            .ToList();
+        var market = new Market(list, list.ToDictionary(i => i.Id, StringComparer.Ordinal), versions);
+        _markets[mode] = market;
+        return market;
+    }
+
+    private async Task<Trades> GetTradesAsync(GameMode mode, CancellationToken ct)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            Market market = await LoadMarketAsync(mode, ct);
+
+            string m = mode.ToApiValue();
+            Task<Fetched<Envelope<List<BarterDto>>>> barters = GetResourceAsync<Envelope<List<BarterDto>>>($"{m}/barters", SlowTtl, ct);
+            Task<Fetched<Envelope<List<CraftDto>>>> crafts = GetResourceAsync<Envelope<List<CraftDto>>>($"{m}/crafts", SlowTtl, ct);
+            Task<Fetched<Envelope<Dictionary<string, NamedDto>>>> stations =
+                GetResourceAsync<Envelope<Dictionary<string, NamedDto>>>($"{m}/hideout", SlowTtl, ct);
+            Task<Fetched<Envelope<Dictionary<string, string>>>> stationNames =
+                GetResourceAsync<Envelope<Dictionary<string, string>>>($"{m}/hideout_en", SlowTtl, ct);
+            Task<Fetched<Envelope<Dictionary<string, NamedDto>>>> traders =
+                GetResourceAsync<Envelope<Dictionary<string, NamedDto>>>($"{m}/traders", SlowTtl, ct);
+            Task<Fetched<Envelope<Dictionary<string, string>>>> traderNames =
+                GetResourceAsync<Envelope<Dictionary<string, string>>>($"{m}/traders_en", SlowTtl, ct);
+            await Task.WhenAll(barters, crafts, stations, stationNames, traders, traderNames);
+
+            // Rebuild when prices move too, so trade rows carry current item prices.
+            string versions = $"{market.Versions}|{barters.Result.Version}/{crafts.Result.Version}/{stations.Result.Version}/{stationNames.Result.Version}";
+            if (_trades.TryGetValue(mode, out Trades? current) && current.Versions == versions) return current;
+
+            Dictionary<string, string> traderNameById = TarkovDataMapper.ResolveNames(
+                traders.Result.Value?.Data, traderNames.Result.Value?.Data);
+            Dictionary<string, string> stationNameById = TarkovDataMapper.ResolveNames(
+                stations.Result.Value?.Data, stationNames.Result.Value?.Data);
+
+            var trades = new Trades([], [], [], [], versions);
+            foreach (BarterDto dto in barters.Result.Value?.Data ?? [])
+            {
+                Barter barter = TarkovDataMapper.ToBarter(dto, market.ById, traderNameById);
+                Index(trades.BartersFor, barter.RewardItems, barter);
+                Index(trades.BartersUsing, barter.RequiredItems, barter);
+            }
+            foreach (CraftDto dto in crafts.Result.Value?.Data ?? [])
+            {
+                Craft craft = TarkovDataMapper.ToCraft(dto, market.ById, stationNameById);
+                Index(trades.CraftsFor, craft.RewardItems, craft);
+                Index(trades.CraftsUsing, craft.RequiredItems, craft);
+            }
+
+            _trades[mode] = trades;
+            return trades;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Adds <paramref name="trade"/> under each distinct item in <paramref name="stacks"/>.</summary>
+    private static void Index<T>(Dictionary<string, List<T>> index, IReadOnlyList<ItemStack> stacks, T trade)
+    {
+        foreach (string id in stacks.Select(s => s.Item.Id).Distinct())
+        {
+            if (!index.TryGetValue(id, out List<T>? list)) index[id] = list = [];
+            list.Add(trade);
+        }
+    }
+
+    // ---- HTTP: conditional, cached, retried GETs ----
+
+    /// <summary>A cached response body for one URL, with its ETag and a version bumped on each change.</summary>
+    private sealed class Resource
+    {
+        public string? ETag;
+        public object? Value;
+        public long Version;
+        public DateTimeOffset CheckedAt;
+    }
+
+    private readonly record struct Fetched<T>(T? Value, long Version);
+
+    /// <summary>
+    /// Returns the parsed body of <paramref name="path"/>, reusing the cached copy if it was checked
+    /// within <paramref name="maxAge"/>, otherwise revalidating with If-None-Match (a 304 keeps the
+    /// cached copy). Caller holds the gate.
+    /// </summary>
+    private async Task<Fetched<T>> GetResourceAsync<T>(
+        string path, TimeSpan maxAge, CancellationToken ct, bool notFoundIsEmpty = false) where T : class
+    {
+        Resource resource;
+        lock (_resources)
+        {
+            if (!_resources.TryGetValue(path, out resource!)) _resources[path] = resource = new Resource();
+        }
+
+        DateTimeOffset now = _time.GetUtcNow();
+        if (resource.Value is not null && now - resource.CheckedAt < maxAge)
+            return new Fetched<T>((T)resource.Value, resource.Version);
+
+        using HttpResponseMessage response = await SendAsync(path, resource.Value is null ? null : resource.ETag, ct);
+
+        if (response.StatusCode == HttpStatusCode.NotModified && resource.Value is not null)
+        {
+            resource.CheckedAt = now;
+            return new Fetched<T>((T)resource.Value, resource.Version);
+        }
+
+        if (response.StatusCode == HttpStatusCode.NotFound && notFoundIsEmpty)
+            return new Fetched<T>(null, 0);
+
+        if (!response.IsSuccessStatusCode)
+            throw await ErrorFromAsync(response, ct);
+
+        await using Stream body = await response.Content.ReadAsStreamAsync(ct);
+        T value = await JsonSerializer.DeserializeAsync<T>(body, JsonOptions, ct)
+            ?? throw new TarkovApiException("tarkov.dev returned an empty response.");
+
+        resource.Value = value;
+        resource.ETag = response.Headers.ETag?.Tag;
+        resource.Version++;
+        resource.CheckedAt = now;
+        return new Fetched<T>(value, resource.Version);
+    }
+
+    /// <summary>GETs <paramref name="path"/>, retrying 429 / transient 5xx / network errors with backoff.</summary>
+    private async Task<HttpResponseMessage> SendAsync(string path, string? etag, CancellationToken ct)
+    {
         for (int attempt = 0; ; attempt++)
         {
+            using var request = new HttpRequestMessage(HttpMethod.Get, BaseUrl + path);
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            if (etag is not null) request.Headers.TryAddWithoutValidation("If-None-Match", etag);
+
             HttpResponseMessage response;
             try
             {
-                response = await _http.PostAsJsonAsync(Endpoint, body, JsonOptions, ct);
+                response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
             }
             catch (HttpRequestException) when (attempt < MaxRetries)
             {
@@ -225,18 +334,28 @@ public sealed class TarkovApiClient : ITarkovApi, IDisposable
                 continue;
             }
 
-            response.EnsureSuccessStatusCode();
-
-            GqlResponse<TData>? parsed =
-                await response.Content.ReadFromJsonAsync<GqlResponse<TData>>(JsonOptions, ct);
-
-            if (parsed?.Errors is { Count: > 0 } errors)
-                throw new TarkovApiException(string.Join("; ", errors.Select(e => e.Message)));
-
-            return parsed is { Data: not null }
-                ? parsed.Data
-                : throw new TarkovApiException("The API returned no data.");
+            return response;
         }
+    }
+
+    /// <summary>Builds a readable error, preferring the API's own message when the body carries one.</summary>
+    private static async Task<TarkovApiException> ErrorFromAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        string? detail = null;
+        try
+        {
+            ErrorBody? body = await response.Content.ReadFromJsonAsync<ErrorBody>(JsonOptions, ct);
+            if (body?.Errors is { Count: > 0 } errors) detail = string.Join("; ", errors);
+        }
+        catch (JsonException)
+        {
+            // Not a JSON error body - fall back to the status code alone.
+        }
+
+        int code = (int)response.StatusCode;
+        return new TarkovApiException(detail is null
+            ? $"tarkov.dev returned HTTP {code} ({response.ReasonPhrase})."
+            : $"tarkov.dev returned HTTP {code}: {detail}");
     }
 
     private static bool IsTransient(HttpStatusCode code) =>
@@ -251,9 +370,10 @@ public sealed class TarkovApiClient : ITarkovApi, IDisposable
 
     public void Dispose()
     {
+        _gate.Dispose();
         if (_ownsHttp) _http.Dispose();
     }
 }
 
-/// <summary>Raised when the tarkov.dev API returns GraphQL errors or an unusable response.</summary>
+/// <summary>Raised when the tarkov.dev API returns an error or an unusable response.</summary>
 public sealed class TarkovApiException(string message) : Exception(message);

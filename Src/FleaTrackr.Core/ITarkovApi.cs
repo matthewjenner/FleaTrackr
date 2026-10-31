@@ -3,7 +3,7 @@ using FleaTrackr.Core.Models;
 namespace FleaTrackr.Core;
 
 /// <summary>
-/// The network contract for the tarkov.dev GraphQL API, defined in Core as an interface only so
+/// The network contract for the tarkov.dev API, defined in Core as an interface only so
 /// that all consuming logic (search, watchlist refresh, profit, flips) is testable against an
 /// in-memory fake with no live API. The real implementation (<c>TarkovApiClient</c>) lives in the
 /// App project. Every method takes a <see cref="GameMode"/> because the API serves separate

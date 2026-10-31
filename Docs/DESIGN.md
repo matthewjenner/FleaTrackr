@@ -9,8 +9,8 @@ market data, and it watches items for you and alerts when a price crosses a thre
 ## Why a third-party API
 
 Battlestate Games ships **no official flea-market API** - deliberately, to stop bots snapping up
-high-value listings. The community fills the gap. FleaTrackr uses **tarkov.dev's GraphQL API**
-(`the-hideout/tarkov-api`): free, unauthenticated, broad coverage (items, flea + trader prices,
+high-value listings. The community fills the gap. FleaTrackr uses **tarkov.dev's JSON API**
+(`json.tarkov.dev`, from `the-hideout`): free, unauthenticated, broad coverage (items, flea + trader prices,
 barters, crafts, price history), separate PVP and PVE economies. Prices are community-sourced and
 refresh every few minutes server-side, so FleaTrackr treats them as near-real-time, not tick data.
 

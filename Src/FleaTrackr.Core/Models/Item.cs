@@ -1,8 +1,8 @@
 namespace FleaTrackr.Core.Models;
 
 /// <summary>
-/// An Escape from Tarkov item with its current market prices, mapped from the tarkov.dev
-/// <c>Item</c> type. Flea-market prices are exposed both as the summary fields the API precomputes
+/// An Escape from Tarkov item with its current market prices, mapped from a tarkov.dev
+/// item. Flea-market prices are exposed both as the summary fields the API precomputes
 /// (<see cref="Avg24hPrice"/> etc.) and as the raw <see cref="BuyFor"/>/<see cref="SellFor"/>
 /// offers; the computed helpers below pull out the specific numbers the UI cares about.
 ///

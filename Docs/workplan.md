@@ -69,6 +69,15 @@ decisions log. Update it as each phase lands.
   control, `FeeDiscountPreset` dropdown in Settings over the existing `FleaFeeReductionPercent`.
   Tests: reference values, discount monotonicity, ceiling logic (Core); prefill/parse/warning (App).
 
+- [x] **v1.1 - Move off GraphQL to the tarkov.dev JSON API.** GraphQL (`api.tarkov.dev/graphql`) was
+  returning 422 "GraphQL server unavailable" while the site worked; tarkov.dev now labels it a
+  legacy API in maintenance mode and points to `json.tarkov.dev`. `TarkovApiClient` rewritten over
+  per-mode dataset snapshots (ETag-revalidated, shared load), `TarkovDataMapper` added (names via
+  `_en` translation files, flea offers synthesized by tarkov-api's own rule), `ItemCache` removed.
+  `ITarkovApi` unchanged, so no VM/Core changes. Tests: client rewritten against a path-routed
+  HTTP stub (mapping, noFlea, search, PVE paths, ETag revalidation, trades, history window,
+  error text, 429 retry).
+
 ## Decisions log
 
 - **No official EFT API exists** -> use the community tarkov.dev GraphQL API
@@ -90,3 +99,6 @@ decisions log. Update it as each phase lands.
 - **Game mode** is session state on `AppHost` (toggle without rewriting settings each flip), with
   the persisted default in `AppSettings.GameMode`.
 - **Placeholder icon** copied from PlexTool for P0; replaced with a FleaTrackr icon in P6.
+- **2026-10-31 JSON API**: snapshot rather than per-request calls because the JSON API only serves
+  whole datasets; search runs locally (sub-millisecond after the first ~0.5s load). Flea offers
+  reproduce GraphQL's semantics exactly so alerts, flips, and profit numbers do not shift.

@@ -1,8 +1,8 @@
 namespace FleaTrackr.Core.Models;
 
 /// <summary>
-/// One buy-from or sell-to offer for an item, as returned in the tarkov.dev <c>buyFor</c> /
-/// <c>sellFor</c> arrays. The vendor named <see cref="FleaMarketVendorName"/> represents the flea
+/// One buy-from or sell-to offer for an item, in the shape the tarkov.dev API has always
+/// presented them (<c>buyFor</c> / <c>sellFor</c>). The vendor named <see cref="FleaMarketVendorName"/> represents the flea
 /// market itself; every other vendor is a trader (or Fence). Compare offers by <see cref="PriceRub"/>,
 /// which normalizes non-RUB trader prices (e.g. Peacekeeper's USD) to roubles.
 /// </summary>

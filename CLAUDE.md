@@ -3,8 +3,9 @@
 Windows Avalonia (.NET 10) desktop app for tracking Escape from Tarkov flea-market data: search
 items and prices, keep a watchlist with per-item refresh and price alerts, compute barter/craft
 profit, and find flip/arbitrage opportunities. There is **no official EFT flea market API**
-(Battlestate withholds one to deter bots), so FleaTrackr uses the community **tarkov.dev GraphQL
-API** (`the-hideout/tarkov-api`) at `https://api.tarkov.dev/graphql` - free, no API key. The
+(Battlestate withholds one to deter bots), so FleaTrackr uses the community **tarkov.dev JSON
+API** at `https://json.tarkov.dev` - free, no API key. (tarkov.dev's GraphQL API is in maintenance
+mode; FleaTrackr moved off it in v1.1 - do not go back.) The
 project template (layout, versioning, Velopack auto-update, release CI) is lifted from the user's
 PlexTool/Klakr apps - keep the three broadly in step.
 
@@ -33,8 +34,8 @@ Src/FleaTrackr.Core/     Pure logic, no UI/HTTP/IO. Fully unit-tested.
    Watchlist/            AlertRule/AlertKind, AlertEvaluator, RefreshPolicy, WatchedItemConfig
 Src/FleaTrackr.App/      Avalonia app + all I/O.
    Services/             AppHost (composition root), AppPaths, AppSettings, SettingsStore,
-                         AtomicJson (crash-safe temp+move writes), TarkovApiClient + DTOs,
-                         ItemCache, ImageLoader, WatchlistStore, WatchlistService, RefreshScheduler,
+                         AtomicJson (crash-safe temp+move writes), TarkovApiClient + DTOs +
+                         TarkovDataMapper, ImageLoader, WatchlistStore, WatchlistService, RefreshScheduler,
                          SessionStore/SessionState, UpdateService, AppVersion
    Controls/             Sparkline (custom-drawn price history), NetCurveChart (sweet-spot curve)
    Converters/           SignToBrushConverter, AlertHighlightConverter
@@ -62,8 +63,8 @@ dotnet test
 ## Core principle: Core stays pure, App does I/O
 
 `FleaTrackr.Core` computes and decides but never touches the network or disk. It defines
-`ITarkovApi` as an interface only; `FleaTrackr.App` provides the real `TarkovApiClient` (GraphQL
-over HttpClient) and executes against it. Profit math, flip ranking, alert evaluation, and
+`ITarkovApi` as an interface only; `FleaTrackr.App` provides the real `TarkovApiClient` (JSON
+API over HttpClient) and executes against it. Profit math, flip ranking, alert evaluation, and
 refresh scheduling logic live in Core so they are testable with an in-memory `ITarkovApi` fake and
 no live API. Do not pull Avalonia, HttpClient, or filesystem calls into Core.
 
@@ -78,14 +79,26 @@ toggle** (bound to `AppHost.GameMode` - changing it re-queries the active tab), 
 New tab = wiring points: a `ViewModel`, a `View` (+`.axaml.cs`), a property on
 `MainWindowViewModel`, and a `<TabItem>` in `MainWindow.axaml`.
 
-## API integration (tarkov.dev GraphQL)
+## API integration (tarkov.dev JSON API)
 
-- Endpoint `https://api.tarkov.dev/graphql`, POST GraphQL, no auth. Pass `gameMode: regular|pve`
-  on every price query (see `GameMode.ToApiValue`).
-- Flea vs trader prices come from `buyFor`/`sellFor` arrays: the entry whose `vendor.name` is
-  **"Flea Market"** is the flea price; the rest are traders/Fence. Use `priceRUB` to compare.
-- Soft rate limit ~60 req/min, Cloudflare-cached. Use `ItemCache` so repeated watchlist polls
-  reuse a recent snapshot; retry 429s with exponential backoff. Never hammer the API.
+- Base `https://json.tarkov.dev/`, plain GETs, no auth; `https://json.tarkov.dev/endpoints` lists
+  them. Paths are per game mode: `{regular|pve}/items`, `/traders`, `/barters`, `/crafts`,
+  `/hideout`, `/prices/{itemId}` (see `GameMode.ToApiValue`).
+- Endpoints return **whole datasets**, not query results. `TarkovApiClient` keeps an in-memory
+  snapshot per mode and answers search, id lookups, watchlist batches, and Flip Finder pages
+  locally. It revalidates the item list at most every 15s (and the slow datasets every 10 min)
+  with `If-None-Match`, so an unchanged refresh is an empty 304. The full item list is ~17 MB of
+  JSON, ~1.4 MB brotli on the wire - keep `AutomaticDecompression` on.
+- **Names are translation keys** (e.g. `"<id> Name"`), resolved via the sibling `<endpoint>_en`
+  file. Trader, station, and item references are ids. `TarkovDataMapper` resolves both.
+- There are **no "Flea Market" vendor entries** in the JSON API; `TarkovDataMapper` synthesizes
+  them exactly as the GraphQL API did (from `the-hideout/tarkov-api` `datasources/items.mjs`):
+  when the item is not tagged `noFlea` and has a `lastLowPrice`, flea **sell** = `lastLowPrice`
+  and flea **buy** = `avg24hPrice` (else `lastLowPrice`). Trader offers come from
+  `sellToTrader`/`buyFromTrader`. Use `priceRUB` to compare.
+- `/prices/{id}` returns the item's whole history (Unix-ms timestamps); trim to the chart window
+  locally. A 404 means no history.
+- Retry 429s / 5xx with exponential backoff; surface the API's own error text otherwise.
 
 ## Non-blocking refresh (core UX requirement)
 
@@ -156,10 +169,11 @@ mid-write never corrupts a file:
 - **xunit.v3 held on 3.x**: Avalonia.Headless.XUnit 12.1.4 is built against xunit.v3 3.2.2 and
   fails discovery (`MissingMethodException` in `AvaloniaFactDiscoverer`) on xunit.v3 4.x. Bump
   only once an Avalonia.Headless.XUnit release targets xunit 4.
-- **Respect the API rate limit**: cache, batch, and back off. A watchlist of many fast-refresh
-  items must still stay under ~60 req/min - coalesce due items into batched queries.
-- **Flea price is not a top-level field**: `avg24hPrice`/`lastLowPrice` exist, but the actual
-  flea buy/sell lives in `buyFor`/`sellFor` under the "Flea Market" vendor. Read both.
+- **Be a good API citizen**: never re-download a dataset without `If-None-Match`, and never
+  fetch per item what the snapshot already holds. A watchlist of many fast-refresh items still
+  costs one conditional request per refresh, not one per item.
+- **Flea price is not a vendor entry in the data**: read it from `Item.FleaSell`/`FleaBuy`, which
+  the mapper synthesizes (see API integration). Do not read `lastLowPrice` directly for "flea sell".
 - **Prices can be null** (item not currently on flea, or fresh wipe) - handle nulls in the UI.
 - **Avalonia 12 API differences** (bite when following older samples): `TextBox.Watermark` is
   obsolete - use `PlaceholderText`; `IsVisible` does NOT coerce an int (e.g. a collection `Count`)

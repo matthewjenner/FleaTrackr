@@ -7,9 +7,9 @@ craft profit, and hunt trader/flea arbitrage - all in a fast native app.
 Built with [Avalonia](https://avaloniaui.net/) on .NET 10.
 
 > **Prices come from the community [tarkov.dev](https://tarkov.dev/) API**
-> ([the-hideout/tarkov-api](https://github.com/the-hideout/tarkov-api)). Battlestate Games ships no
+> ([the-hideout/tarkov-data-manager](https://github.com/the-hideout/tarkov-data-manager)). Battlestate Games ships no
 > official flea-market API - deliberately, to deter bots - so FleaTrackr relies on tarkov.dev's
-> free, community-run GraphQL API. Prices are community-sourced and refresh every few minutes;
+> free, community-run JSON API (json.tarkov.dev). Prices are community-sourced and refresh every few minutes;
 > treat them as near-real-time, not tick data. Please be kind to a free service - FleaTrackr caches
 > and rate-limits its requests, and you should not hammer it either.
 
@@ -67,7 +67,7 @@ Delete any of these to reset that part of the app; each is rewritten with defaul
 
 - **`FleaTrackr.Core`** - pure, fully unit-tested domain logic: models, the `ITarkovApi` contract,
   profit/flip math, and alert/refresh policy. No UI, no network, no disk.
-- **`FleaTrackr.App`** - the Avalonia UI and all I/O: the GraphQL API client, the JSON stores, the
+- **`FleaTrackr.App`** - the Avalonia UI and all I/O: the tarkov.dev API client, the JSON stores, the
   non-blocking refresh scheduler, and Velopack auto-update.
 
 See [`Docs/`](Docs/) for the design, technical architecture, and build tracker, and

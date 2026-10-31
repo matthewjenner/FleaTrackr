@@ -9,31 +9,39 @@ Two source projects mirroring the PlexTool/Klakr split:
   flip ranking (`FlipFinder`), alert evaluation (`AlertEvaluator`), and refresh scheduling policy
   (`RefreshPolicy`). No Avalonia, no HttpClient, no filesystem.
 - **FleaTrackr.App** - the Avalonia UI plus all I/O: `TarkovApiClient` (the real `ITarkovApi` over
-  HttpClient + GraphQL), the JSON stores, the refresh scheduler, alert surfacing, and Velopack.
+  HttpClient + the tarkov.dev JSON API), the JSON stores, the refresh scheduler, alert surfacing, and Velopack.
 
 This keeps every non-trivial rule testable against an in-memory `ITarkovApi` fake with no live API.
 
-## API layer (P1)
+## API layer (P1, moved to the JSON API in v1.1)
 
-`TarkovApiClient` posts GraphQL to `https://api.tarkov.dev/graphql` over a single pooled
-`HttpClient`, `System.Text.Json` for (de)serialization, `gameMode` on every price query. It maps
-the wire shape to Core models:
+`TarkovApiClient` reads the tarkov.dev **JSON API** (`https://json.tarkov.dev`) with plain GETs over
+a single pooled, decompressing `HttpClient`. (It originally posted GraphQL to
+`api.tarkov.dev/graphql`; tarkov.dev put that API in maintenance mode, it suffered outages, and the
+JSON API is its replacement.) The JSON API serves whole datasets per game mode, so the client keeps
+an in-memory snapshot per mode:
 
-- **Item / PriceSnapshot** from `avg24hPrice, lastLowPrice, low24hPrice, high24hPrice,
-  changeLast48hPercent, lastOfferCount, updated, basePrice` plus `buyFor`/`sellFor`
-  (`{ price, currency, priceRUB, vendor { name } }`) - the "Flea Market" vendor entry is the flea
-  price, others are traders.
-- **Barter / Craft** from `barters`/`crafts` (`requiredItems`/`rewardItems`, trader/station, level).
-- **HistoricalPricePoint** from `historicalItemPrices(id, days)` for the sparkline.
+- **Market snapshot** from `{mode}/items` + `items_en` (names are translation keys) + `traders` +
+  `traders_en`. Search (case-insensitive substring of name/short name, as GraphQL did), id
+  lookups, watchlist batches, and Flip Finder pages are answered from it.
+- **Trades snapshot** from `barters`, `crafts`, `hideout` + `hideout_en`, indexed by produced and
+  consumed item, with stack items resolved against the market snapshot (so they carry prices).
+- **HistoricalPricePoint** from `{mode}/prices/{id}` (whole history, trimmed locally; 404 = none).
 
-Resilience: 429 -> exponential backoff retry; a short-TTL `ItemCache` de-dupes repeated polls so a
-busy watchlist stays under the ~60 req/min soft limit.
+`TarkovDataMapper` maps DTOs to Core models and synthesizes the "Flea Market" vendor offers the
+JSON API lacks, by the same rule tarkov-api used: flea sell = `lastLowPrice`, flea buy =
+`avg24hPrice` else `lastLowPrice`, skipped for `noFlea` items.
+
+Resilience and politeness: each URL is cached with its ETag and revalidated with `If-None-Match`
+(item list at most every 15s, slow datasets every 10 min), so an unchanged refresh is an empty 304.
+Concurrent callers share one load. 429 / 5xx -> exponential backoff retry; other failures surface
+the API's own error message.
 
 ## Non-blocking refresh (P3)
 
 `RefreshScheduler` (App) owns one lightweight `PeriodicTimer`-driven loop per watchlist item, all
 off the UI thread. On tick it asks `RefreshPolicy` (Core, pure) which items are due, coalesces
-them into batched GraphQL calls, then marshals results back via `Dispatcher.UIThread.Post(...)`
+them into one batched lookup, then marshals results back via `Dispatcher.UIThread.Post(...)`
 before raising `PropertyChanged`. `AlertEvaluator` (Core, pure) converts each new snapshot into
 zero or more triggered alerts; `AlertService` (App) surfaces them (in-app highlight/banner in v1).
 
