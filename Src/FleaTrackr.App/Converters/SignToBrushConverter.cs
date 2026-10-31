@@ -5,8 +5,8 @@ using Avalonia.Media;
 namespace FleaTrackr.App.Converters;
 
 /// <summary>
-/// Maps a numeric price change to a colour: positive -> green, negative -> red, zero/null ->
-/// neutral. Used to tint the 48h change text. Colours are chosen to read on both light and dark
+/// Maps a numeric price change to a color: positive -> green, negative -> red, zero/null ->
+/// neutral. Used to tint the 48h change text. Colors are chosen to read on both light and dark
 /// Fluent themes.
 /// </summary>
 public sealed class SignToBrushConverter : IValueConverter

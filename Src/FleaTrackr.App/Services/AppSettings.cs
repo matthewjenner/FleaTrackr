@@ -25,7 +25,7 @@ public sealed record AppSettings
     public int PlayerFleaLevel { get; init; } = 15;
 
     /// <summary>
-    /// Percent (0-100) to discount the estimated flea sales fee by, modelling the Intelligence
+    /// Percent (0-100) to discount the estimated flea sales fee by, modeling the Intelligence
     /// Center / Hideout Management bonuses. Applied to net-profit calculations.
     /// </summary>
     public double FleaFeeReductionPercent { get; init; }

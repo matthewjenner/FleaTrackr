@@ -29,7 +29,7 @@ public sealed record TradeCost(int? InputCost, int? OutputValueGross, int? FleaF
 /// <summary>
 /// Computes barter/craft profit against current market prices. Inputs are valued at the cheapest
 /// way to acquire each required item (lowest <c>buyFor</c> across flea and traders); outputs at the
-/// price you would realise selling the reward (flea sell net of the estimated fee, falling back to
+/// price you would realize selling the reward (flea sell net of the estimated fee, falling back to
 /// the best trader). Pure and prices-in, so it is fully unit-testable and independent of how the
 /// items were fetched.
 /// </summary>
@@ -39,7 +39,7 @@ public static class ProfitCalculator
     public static int? AcquisitionCost(Item item) =>
         item.BuyFor.Count == 0 ? null : item.BuyFor.Min(v => v.PriceRub);
 
-    /// <summary>Gross rouble value realised selling one of <paramref name="item"/> (flea, then best trader).</summary>
+    /// <summary>Gross rouble value realized selling one of <paramref name="item"/> (flea, then best trader).</summary>
     public static int? SaleValue(Item item) =>
         item.FleaSell?.PriceRub ?? item.BestTraderSell?.PriceRub;
 

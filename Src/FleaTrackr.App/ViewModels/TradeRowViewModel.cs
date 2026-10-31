@@ -47,7 +47,7 @@ public sealed class TradeRowViewModel
     public string OutputValueText { get; }
     public string ProfitText { get; }
 
-    /// <summary>Raw profit for colour binding (green/red); 0 when unknown.</summary>
+    /// <summary>Raw profit for color binding (green/red); 0 when unknown.</summary>
     public double ProfitValue { get; }
     public string RoiText { get; }
 

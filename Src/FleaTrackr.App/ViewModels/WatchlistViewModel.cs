@@ -11,7 +11,7 @@ namespace FleaTrackr.App.ViewModels;
 /// <summary>
 /// Backs the Watchlist tab: the list of watched rows, a running feed of fired alerts, and the 1s
 /// timer that keeps each row's "refreshed Ns ago" label current. Live snapshots and alerts arrive
-/// from the <see cref="WatchlistService"/> off the UI thread and are marshalled here via the
+/// from the <see cref="WatchlistService"/> off the UI thread and are marshaled here via the
 /// dispatcher before touching bound state, so the fast per-item refresh never blocks the UI.
 /// </summary>
 public sealed partial class WatchlistViewModel : ViewModelBase

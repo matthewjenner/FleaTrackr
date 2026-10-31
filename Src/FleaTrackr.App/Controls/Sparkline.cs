@@ -16,7 +16,7 @@ public sealed class Sparkline : Control
     public static readonly StyledProperty<IReadOnlyList<int>?> PointsProperty =
         AvaloniaProperty.Register<Sparkline, IReadOnlyList<int>?>(nameof(Points));
 
-    /// <summary>Line colour.</summary>
+    /// <summary>Line color.</summary>
     public static readonly StyledProperty<IBrush> StrokeProperty =
         AvaloniaProperty.Register<Sparkline, IBrush>(nameof(Stroke), Brushes.SteelBlue);
 

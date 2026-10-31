@@ -34,7 +34,7 @@ public partial class MainWindow : Window
         Width = s.WindowWidth;
         Height = s.WindowHeight;
 
-        // Only honour a saved position if it still lands on a connected screen. This guards against
+        // Only honor a saved position if it still lands on a connected screen. This guards against
         // a stale position from a now-disconnected monitor and the (-32000,-32000) sentinel Windows
         // reports for a minimized window; otherwise center and scrub the bad coordinates so they
         // do not persist into the next launch.

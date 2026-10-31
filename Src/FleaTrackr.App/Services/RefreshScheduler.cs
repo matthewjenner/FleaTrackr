@@ -14,7 +14,7 @@ namespace FleaTrackr.App.Services;
 /// subscribers (view models) marshal to the UI thread themselves.
 ///
 /// The public <see cref="TickAsync"/> runs exactly one refresh cycle and is what the tests drive,
-/// so scheduling behaviour is verified without real timers.
+/// so scheduling behavior is verified without real timers.
 /// </summary>
 public sealed class RefreshScheduler : IDisposable
 {

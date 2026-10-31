@@ -244,7 +244,7 @@ public sealed class TarkovApiClient : ITarkovApi, IDisposable
 
     private async Task BackoffAsync(int attempt, TimeSpan? retryAfter, CancellationToken ct)
     {
-        // Honour a server-provided Retry-After, else exponential: 0.5s, 1s, 2s, 4s.
+        // Honor a server-provided Retry-After, else exponential: 0.5s, 1s, 2s, 4s.
         TimeSpan delay = retryAfter ?? TimeSpan.FromMilliseconds(500 * Math.Pow(2, attempt));
         await Task.Delay(delay, _time, ct);
     }

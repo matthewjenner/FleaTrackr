@@ -5,7 +5,7 @@ namespace FleaTrackr.App.ViewModels;
 
 /// <summary>
 /// A display wrapper over a Core <see cref="Item"/>: exposes the item's prices as preformatted,
-/// bindable strings (grouped roubles, signed percent) plus the raw change value for colour
+/// bindable strings (grouped roubles, signed percent) plus the raw change value for color
 /// binding. Keeps price formatting out of XAML and the underlying model UI-free. Immutable - a new
 /// row is created when the item's data is refetched.
 /// </summary>
@@ -29,7 +29,7 @@ public sealed class ItemRowViewModel(Item item)
     /// <summary>Signed 48h change, e.g. "+2.5%".</summary>
     public string ChangeText => PriceFormat.Percent(Item.ChangeLast48hPercent);
 
-    /// <summary>Raw 48h change for colour binding (green up / red down); 0 when unknown.</summary>
+    /// <summary>Raw 48h change for color binding (green up / red down); 0 when unknown.</summary>
     public double ChangeValue => Item.ChangeLast48hPercent ?? 0;
 
     public string BestTraderText => Item.BestTraderSell is { } t

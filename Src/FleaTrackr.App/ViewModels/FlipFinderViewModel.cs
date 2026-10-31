@@ -82,7 +82,7 @@ public sealed partial class FlipFinderViewModel : ViewModelBase
         }
         catch (OperationCanceledException)
         {
-            StatusMessage = $"Scan cancelled. Showing {Results.Count} flips found so far.";
+            StatusMessage = $"Scan canceled. Showing {Results.Count} flips found so far.";
         }
         catch (Exception ex)
         {

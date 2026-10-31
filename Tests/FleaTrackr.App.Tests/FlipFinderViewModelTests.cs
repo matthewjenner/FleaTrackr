@@ -5,7 +5,7 @@ using AwesomeAssertions;
 
 namespace FleaTrackr.App.Tests;
 
-/// <summary>Verifies the Flip Finder scan ranks results, honours the minimum, and reports progress.</summary>
+/// <summary>Verifies the Flip Finder scan ranks results, honors the minimum, and reports progress.</summary>
 public class FlipFinderViewModelTests
 {
     private static Item Flip(string id, int traderBuy, int fleaSell) => new()
