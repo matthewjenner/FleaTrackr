@@ -31,10 +31,18 @@ Both PVP and PVE players are served via an in-app economy toggle.
    (input cost vs output flea value), sorted best-first.
 4. **Flip Finder** - scan for arbitrage: trader buy price below flea sell value (and the reverse),
    ranked by profit / ROI. Bounded and paged to respect the API rate limit.
+5. **Sweet-spot listing price** (Search detail pane, v1.1) - the flea list price that nets the
+   most after the listing fee. The fee grows faster than the price at high markups, so net peaks
+   (about 108x base value with no discount) and then falls. Shows the peak price/fee/net/fee %,
+   the flat band (net within 2% of the peak), a recommendation that respects an optional market
+   ceiling (min(ceiling, peak), warning if the ceiling is past the peak), an optional "price I'm
+   considering" comparison, stack totals, a price ladder, and a net-vs-price curve. Base value is
+   prefilled from the item's `basePrice`; the fee discount is the Settings preset (None / 30% /
+   45% / custom). A note reminds the user the in-game listing window shows the exact fee.
 
 ## Product principles
 
-- **Near-real-time, honestly labelled** - always show when a price was last updated; never imply
+- **Near-real-time, honestly labeled** - always show when a price was last updated; never imply
   precision the source does not have. Nulls (item not on flea, fresh wipe) are shown plainly.
 - **Never lock the UI** - all network and timer work is off the UI thread.
 - **Remember where I was** - the app restores its last state on reopen, even after a crash.

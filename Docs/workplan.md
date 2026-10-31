@@ -61,6 +61,14 @@ decisions log. Update it as each phase lands.
   the main-window banner (Install/Skip/Later). `.github/workflows/release.yml` (version-gated,
   Velopack `vpk pack`, idempotent). README written; CLAUDE.md finalized.
 
+- [x] **v1.1 - Sweet-spot listing price.** Core `SweetSpot` (pure): `FeeUnits`/`NetUnits`/
+  `PeakRatio` in base-value units (ternary search, bound widened only for >90% discounts; null at
+  100%), `Calculate` -> `SweetSpotResult` (peak, 2% flat band by bisection, min(ceiling, peak)
+  recommendation + `RecommendationReason`, considered-price shortfall, stack totals, ladder),
+  `Curve` samples. App: `SweetSpotViewModel` section in the Search detail pane, `NetCurveChart`
+  control, `FeeDiscountPreset` dropdown in Settings over the existing `FleaFeeReductionPercent`.
+  Tests: reference values, discount monotonicity, ceiling logic (Core); prefill/parse/warning (App).
+
 ## Decisions log
 
 - **No official EFT API exists** -> use the community tarkov.dev GraphQL API
@@ -75,6 +83,10 @@ decisions log. Update it as each phase lands.
   replaced by **AwesomeAssertions 9.6.0** (Apache-2.0 fork, as in Updatr). **xunit.v3 held at
   3.2.2**: Avalonia.Headless.XUnit 12.1.4 breaks on xunit.v3 4.x. Core.Tests stay on xunit v2
   2.9.3 (latest v2).
+- **2026-10-31 sweet spot**: the discount setting reuses `FleaFeeReductionPercent` (already
+  persisted and used by Flip Finder / Barters) rather than adding a second one; presets None / 30%
+  (Intelligence Center 3) / 45% (+ high Hideout Management) / custom. `FleaFee` is left as-is so
+  existing profit numbers do not move; a test pins the two to the same fee.
 - **Game mode** is session state on `AppHost` (toggle without rewriting settings each flip), with
   the persisted default in `AppSettings.GameMode`.
 - **Placeholder icon** copied from PlexTool for P0; replaced with a FleaTrackr icon in P6.

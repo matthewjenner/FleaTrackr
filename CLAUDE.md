@@ -28,14 +28,15 @@ This file is the quick orientation - read it first.
 Src/FleaTrackr.Core/     Pure logic, no UI/HTTP/IO. Fully unit-tested.
    Models/               GameMode, Item, PriceSnapshot, VendorPrice, ItemStack, Barter, Craft,
                          HistoricalPricePoint; ITarkovApi (network contract as an interface)
-   Pricing/              PriceFormat, ProfitCalculator/TradeCost, FlipFinder/FlipOpportunity
+   Pricing/              PriceFormat, ProfitCalculator/TradeCost, FlipFinder/FlipOpportunity,
+                         FleaFee, SweetSpot (net-maximizing list price, flat band, ladder)
    Watchlist/            AlertRule/AlertKind, AlertEvaluator, RefreshPolicy, WatchedItemConfig
 Src/FleaTrackr.App/      Avalonia app + all I/O.
    Services/             AppHost (composition root), AppPaths, AppSettings, SettingsStore,
                          AtomicJson (crash-safe temp+move writes), TarkovApiClient + DTOs,
                          ItemCache, ImageLoader, WatchlistStore, WatchlistService, RefreshScheduler,
                          SessionStore/SessionState, UpdateService, AppVersion
-   Controls/             Sparkline (custom-drawn price history)
+   Controls/             Sparkline (custom-drawn price history), NetCurveChart (sweet-spot curve)
    Converters/           SignToBrushConverter, AlertHighlightConverter
    ViewModels/           MainWindow + one per tab, row VMs, ViewModelBase
    Views/                MainWindow + one View per tab
@@ -112,6 +113,9 @@ mid-write never corrupts a file:
   `[RelayCommand]` source generators, not hand-rolled `INotifyPropertyChanged`.
 - **ASCII punctuation only** in all UI text, code, comments, and docs. No em-dashes, en-dashes,
   or unicode ellipsis - write "-" and "...". The user notices AI-artifact punctuation.
+- **US English spelling** everywhere (code, UI strings, comments, docs): color, behavior,
+  canceled, labeled. Enforced by `UsEnglishConventionTests` (Core.Tests), shared verbatim with
+  Updatr/Klakr - append words to its list, never rewrite it.
 - **Compiled bindings** on (`AvaloniaUseCompiledBindingsByDefault`); give each `x:DataType`.
 - **Threading**: API calls and timers run off the UI thread; marshal back via `Dispatcher.UIThread`
   before raising `PropertyChanged`.
@@ -120,7 +124,7 @@ mid-write never corrupts a file:
   `ToolTip.Tip` explaining what it is and does, in plain language (assume no Tarkov jargon - e.g.
   "character (PMC) level", not "flea level"). New UI should follow suit.
 - **Tests**: put decision logic in Core and unit-test it there (pure, no network); test App-side
-  behaviour against the in-memory `ITarkovApi` fake or a stub `HttpMessageHandler`, never the live
+  behavior against the in-memory `ITarkovApi` fake or a stub `HttpMessageHandler`, never the live
   API. View models take injectable seams (`ITarkovApi`, `Func<GameMode>`, `Func<AppSettings>`,
   `TimeProvider`) so tests need no `AppHost`. In App tests (xunit v3) pass
   `TestContext.Current.CancellationToken` to async calls to satisfy the xUnit1051 analyzer.

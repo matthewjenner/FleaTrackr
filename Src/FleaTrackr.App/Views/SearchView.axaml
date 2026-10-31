@@ -95,7 +95,7 @@
 
                         <!-- Flea price history -->
                         <StackPanel Spacing="4"
-                                    ToolTip.Tip="Flea sell price over the selected window. The dot marks the most recent point; High/Low/Last summarise the range.">
+                                    ToolTip.Tip="Flea sell price over the selected window. The dot marks the most recent point; High/Low/Last summarize the range.">
                             <Grid ColumnDefinitions="*,Auto">
                                 <TextBlock Grid.Column="0" Text="Flea price history" FontSize="12"
                                            VerticalAlignment="Center"
@@ -184,6 +184,146 @@
                             <Button Content="Open wiki page" Command="{Binding OpenWikiCommand}"
                                     ToolTip.Tip="Open this item's page on the Escape from Tarkov wiki in your browser." />
                         </StackPanel>
+
+                        <!-- Sweet spot: the flea list price that nets the most after the listing fee. -->
+                        <Border Padding="12" CornerRadius="6" BorderThickness="1"
+                                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+                            <StackPanel DataContext="{Binding SweetSpot}" x:DataType="vm:SweetSpotViewModel" Spacing="10">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="Sweet spot listing price" FontWeight="SemiBold"
+                                               ToolTip.Tip="The flea market listing fee grows faster than the price when you ask far above the item's base value. So the roubles you keep rise to a peak and then fall: past the peak, asking more makes you keep less. This finds that peak." />
+                                    <TextBlock Text="{Binding DiscountText}" FontSize="12"
+                                               Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                                               ToolTip.Tip="The listing fee discount from your hideout, set on the Settings tab. A bigger discount moves the peak higher." />
+                                </StackPanel>
+
+                                <!-- Inputs -->
+                                <Grid ColumnDefinitions="Auto,*,Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="8">
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Base value" Classes="label" VerticalAlignment="Center"
+                                               ToolTip.Tip="The item's internal handbook value in roubles, which the listing fee is calculated from. Filled in from the item; you can change it." />
+                                    <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding BasePriceText}" MinWidth="110"
+                                             ToolTip.Tip="Roubles. Prefilled from the selected item's base price." />
+                                    <TextBlock Grid.Row="0" Grid.Column="2" Text="Quantity" Classes="label" VerticalAlignment="Center"
+                                               ToolTip.Tip="How many of this item you are selling. The fee is per item, so a stack costs the same per item as a single one." />
+                                    <TextBox Grid.Row="0" Grid.Column="3" Text="{Binding QuantityText}" MinWidth="70"
+                                             ToolTip.Tip="Number of items in the stack. Used to show the total roubles you keep." />
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Market ceiling" Classes="label" VerticalAlignment="Center"
+                                               ToolTip.Tip="Optional. The highest price you think buyers will actually pay. If it is below the peak, you should list at the ceiling instead." />
+                                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding CeilingText}" MinWidth="110"
+                                             PlaceholderText="{Binding CeilingPlaceholder}"
+                                             ToolTip.Tip="Roubles. Leave empty if you do not know. The current flea price is shown as a hint." />
+                                    <TextBlock Grid.Row="1" Grid.Column="2" Text="Price I'm considering" Classes="label" VerticalAlignment="Center"
+                                               ToolTip.Tip="Optional. A list price you are weighing up, to see its fee and how it compares to the best price." />
+                                    <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding ConsideredText}" MinWidth="110"
+                                             PlaceholderText="Optional"
+                                             ToolTip.Tip="Roubles per item. Marked in orange on the chart." />
+                                </Grid>
+
+                                <TextBlock Text="{Binding InputError}" FontSize="12" TextWrapping="Wrap"
+                                           IsVisible="{Binding InputError, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                           Foreground="{DynamicResource SystemControlErrorTextForegroundBrush}" />
+
+                                <StackPanel Spacing="10" IsVisible="{Binding HasResult}">
+                                    <!-- Recommendation -->
+                                    <StackPanel Spacing="3">
+                                        <TextBlock>
+                                            <Run Text="List at " /><Run Text="{Binding RecommendedPriceText}" FontSize="16" FontWeight="SemiBold" />
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding RecommendationText}" FontSize="12" TextWrapping="Wrap"
+                                                   Classes.warning="{Binding IsRecommendationWarning}" />
+                                        <TextBlock Text="{Binding StackText}" FontSize="12" TextWrapping="Wrap"
+                                                   IsVisible="{Binding StackText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                    </StackPanel>
+
+                                    <!-- Peak summary -->
+                                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="18" RowSpacing="5">
+                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Peak price" Classes="label"
+                                                   ToolTip.Tip="The list price that leaves you the most roubles after the fee." />
+                                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding PeakPriceText}" FontWeight="SemiBold" />
+                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Fee / you keep" Classes="label"
+                                                   ToolTip.Tip="The estimated listing fee at the peak price, and the roubles left after paying it (per item)." />
+                                        <TextBlock Grid.Row="1" Grid.Column="1">
+                                            <Run Text="{Binding PeakFeeText}" /><Run Text="  /  " /><Run Text="{Binding PeakNetText}" />
+                                        </TextBlock>
+                                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Fee share" Classes="label"
+                                                   ToolTip.Tip="How much of the peak price goes to the fee. At the peak this is usually close to 59%." />
+                                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding PeakFeeShareText}" />
+                                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Flat band" Classes="label"
+                                                   ToolTip.Tip="Any list price in this range keeps within 2% of the best possible amount. The peak is flat, so you can undercut a little and lose almost nothing." />
+                                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding FlatBandText}" />
+                                    </Grid>
+
+                                    <!-- Considered price -->
+                                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="18" RowSpacing="5"
+                                          IsVisible="{Binding HasConsidered}">
+                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Your price: fee" Classes="label"
+                                                   ToolTip.Tip="The estimated listing fee at the price you are considering." />
+                                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding ConsideredFeeText}" />
+                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Your price: you keep" Classes="label"
+                                                   ToolTip.Tip="Roubles left after the fee at the price you are considering." />
+                                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ConsideredNetText}" />
+                                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ConsideredCompareText}" FontSize="12"
+                                                   TextWrapping="Wrap" />
+                                    </Grid>
+
+                                    <!-- Net vs price curve -->
+                                    <StackPanel Spacing="2"
+                                                ToolTip.Tip="Roubles you keep (up) against the list price (across). The green dot and line mark the peak, the shaded strip is the flat band, and the orange dot is the price you are considering.">
+                                        <TextBlock Text="You keep vs list price" FontSize="12"
+                                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                                        <controls:NetCurveChart Height="120"
+                                                                Points="{Binding Curve}"
+                                                                PeakPrice="{Binding ChartPeakPrice}"
+                                                                MarkerPrice="{Binding ChartMarkerPrice}"
+                                                                BandLow="{Binding ChartBandLow}"
+                                                                BandHigh="{Binding ChartBandHigh}"
+                                                                Stroke="#3B82F6" PeakBrush="#2EA043"
+                                                                MarkerBrush="#F59E0B" BandFill="#222EA043" />
+                                        <Grid ColumnDefinitions="*,*">
+                                            <TextBlock Grid.Column="0" Text="{Binding ChartMinText}" FontSize="10"
+                                                       Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                                            <TextBlock Grid.Column="1" Text="{Binding ChartMaxText}" FontSize="10" HorizontalAlignment="Right"
+                                                       Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                                        </Grid>
+                                    </StackPanel>
+
+                                    <!-- Price ladder -->
+                                    <StackPanel Spacing="2">
+                                        <Grid ColumnDefinitions="90,*,*,70,*" Margin="6,0">
+                                            <TextBlock Grid.Column="0" Text="Markup" Classes="header"
+                                                       ToolTip.Tip="The list price as a multiple of the item's base value, e.g. 10x = ten times base value." />
+                                            <TextBlock Grid.Column="1" Text="List price" Classes="header" HorizontalAlignment="Right"
+                                                       ToolTip.Tip="The price you would list one item at, in roubles." />
+                                            <TextBlock Grid.Column="2" Text="Fee" Classes="header" HorizontalAlignment="Right"
+                                                       ToolTip.Tip="The estimated listing fee for one item at that price, in roubles." />
+                                            <TextBlock Grid.Column="3" Text="Fee %" Classes="header" HorizontalAlignment="Right"
+                                                       ToolTip.Tip="The fee as a share of the list price." />
+                                            <TextBlock Grid.Column="4" Text="You keep" Classes="header" HorizontalAlignment="Right"
+                                                       ToolTip.Tip="Roubles left for one item after the fee. The highlighted row is the peak." />
+                                        </Grid>
+                                        <ItemsControl ItemsSource="{Binding Ladder}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:LadderRowViewModel">
+                                                    <Border Classes="ladder" Classes.peak="{Binding IsPeak}" Padding="6,3" CornerRadius="3">
+                                                        <Grid ColumnDefinitions="90,*,*,70,*">
+                                                            <TextBlock Grid.Column="0" Text="{Binding Label}" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding ListPriceText}" HorizontalAlignment="Right" />
+                                                            <TextBlock Grid.Column="2" Text="{Binding FeeText}" HorizontalAlignment="Right" />
+                                                            <TextBlock Grid.Column="3" Text="{Binding FeeShareText}" HorizontalAlignment="Right" />
+                                                            <TextBlock Grid.Column="4" Text="{Binding NetText}" HorizontalAlignment="Right" />
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <TextBlock FontSize="12" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                                           Text="The fee here is an estimate. The in-game flea market listing window shows the exact fee before you confirm - check it there." />
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </Panel>
@@ -193,6 +333,20 @@
     <UserControl.Styles>
         <Style Selector="TextBlock.label">
             <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+        </Style>
+        <Style Selector="TextBlock.header">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+        </Style>
+        <Style Selector="TextBlock.warning">
+            <Setter Property="Foreground" Value="#D29922" />
+        </Style>
+        <!-- The sweet-spot ladder's peak row. -->
+        <Style Selector="Border.ladder.peak">
+            <Setter Property="Background" Value="#332EA043" />
+        </Style>
+        <Style Selector="Border.ladder.peak TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
         <!-- Compact segmented look for the chart range selector. -->
         <Style Selector="ListBox.range">

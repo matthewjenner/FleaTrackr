@@ -33,6 +33,7 @@ public sealed partial class SearchViewModel : ViewModelBase
         : this(host.Api, () => host.GameMode, host.Watchlist, () => host.Settings)
     {
         host.GameModeChanged += _ => OnGameModeChanged();
+        host.SettingsChanged += _ => SweetSpot.Recompute();
     }
 
     /// <summary>Core constructor, injectable for tests (fake API + fixed mode; watchlist optional).</summary>
@@ -43,6 +44,7 @@ public sealed partial class SearchViewModel : ViewModelBase
         _mode = mode;
         _watchlist = watchlist;
         _settings = settings ?? (() => new AppSettings());
+        SweetSpot = new SweetSpotViewModel(_settings);
         if (_watchlist is not null)
         {
             _watchlist.Added += _ => RefreshWatchState();
@@ -51,6 +53,9 @@ public sealed partial class SearchViewModel : ViewModelBase
     }
 
     public ObservableCollection<ItemRowViewModel> Results { get; } = [];
+
+    /// <summary>The sweet-spot listing price calculator for the selected item.</summary>
+    public SweetSpotViewModel SweetSpot { get; }
 
     public IReadOnlyList<SearchSortOption> SortOptions => SearchSortOption.All;
 
@@ -115,6 +120,7 @@ public sealed partial class SearchViewModel : ViewModelBase
         _ = LoadDetailAsync(value);
         RefreshWatchState();
         UpdateFleaLock(value);
+        SweetSpot.LoadItem(value?.Item);
     }
 
     private void UpdateFleaLock(ItemRowViewModel? row)

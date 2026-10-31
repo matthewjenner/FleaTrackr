@@ -25,6 +25,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _defaultMinProfit = s.DefaultMinProfit;
         _playerFleaLevel = s.PlayerFleaLevel;
         _fleaFeeReductionPercent = s.FleaFeeReductionPercent;
+        _selectedDiscountPreset = FeeDiscountPreset.ForPercent(s.FleaFeeReductionPercent);
         _closeToTray = s.CloseToTray;
         _notifyOnAlerts = s.NotifyOnAlerts;
 
@@ -32,6 +33,24 @@ public sealed partial class SettingsViewModel : ViewModelBase
     }
 
     public IReadOnlyList<RefreshOption> RefreshOptions => RefreshOption.All;
+
+    public IReadOnlyList<FeeDiscountPreset> DiscountPresets => FeeDiscountPreset.All;
+
+    /// <summary>
+    /// The chosen fee-discount preset. A fixed preset writes its percent into
+    /// <see cref="FleaFeeReductionPercent"/>; "Custom" keeps the current value and shows the free-entry box.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCustomDiscount))]
+    private FeeDiscountPreset _selectedDiscountPreset;
+
+    /// <summary>True when the Custom preset is chosen, to show the percent box.</summary>
+    public bool IsCustomDiscount => SelectedDiscountPreset.Percent is null;
+
+    partial void OnSelectedDiscountPresetChanged(FeeDiscountPreset value)
+    {
+        if (value.Percent is { } percent) FleaFeeReductionPercent = percent;
+    }
 
     [ObservableProperty] private RefreshOption _defaultRefresh;
     [ObservableProperty] private int _defaultMinProfit;
