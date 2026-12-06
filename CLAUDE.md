@@ -15,8 +15,8 @@ This file is the quick orientation - read it first.
 
 ## Stack
 
-- .NET 10, C#
-- Avalonia 12 (UI) - pinned to the 12.x line (currently 12.1.4); the whole Avalonia package
+- .NET 10 (LTS), C# - `global.json` locks the SDK to the 10.0 major (latestFeature, no prerelease)
+- Avalonia 12 (UI) - pinned to the 12.x line (currently 12.2.1); the whole Avalonia package
   family (Desktop, Fluent, Inter, DiagnosticsSupport) must move together.
 - CommunityToolkit.Mvvm (MVVM source generators)
 - Velopack (in-app update check + release packaging via the `vpk` CLI in CI)
@@ -31,12 +31,14 @@ Src/FleaTrackr.Core/     Pure logic, no UI/HTTP/IO. Fully unit-tested.
                          HistoricalPricePoint; ITarkovApi (network contract as an interface)
    Pricing/              PriceFormat, ProfitCalculator/TradeCost, FlipFinder/FlipOpportunity,
                          FleaFee, SweetSpot (net-maximizing list price, flat band, ladder)
+   Market/               SpikeDetector/SpikeRules/SpikeSignal (items selling far above normal)
    Watchlist/            AlertRule/AlertKind, AlertEvaluator, RefreshPolicy, WatchedItemConfig
 Src/FleaTrackr.App/      Avalonia app + all I/O.
    Services/             AppHost (composition root), AppPaths, AppSettings, SettingsStore,
                          AtomicJson (crash-safe temp+move writes), TarkovApiClient + DTOs +
                          TarkovDataMapper, ImageLoader, WatchlistStore, WatchlistService, RefreshScheduler,
-                         SessionStore/SessionState, UpdateService, AppVersion
+                         SessionStore/SessionState, UpdateService, AppVersion,
+                         FarmScanner (background spike watch) + FarmAlertStore
    Controls/             Sparkline (custom-drawn price history), NetCurveChart (sweet-spot curve)
    Converters/           SignToBrushConverter, AlertHighlightConverter
    ViewModels/           MainWindow + one per tab, row VMs, ViewModelBase
@@ -68,10 +70,11 @@ API over HttpClient) and executes against it. Profit math, flip ranking, alert e
 refresh scheduling logic live in Core so they are testable with an in-memory `ITarkovApi` fake and
 no live API. Do not pull Avalonia, HttpClient, or filesystem calls into Core.
 
-## The tabs (Search | Watchlist | Barters & Crafts | Flip Finder | Settings)
+## The tabs (Search | Watchlist | Barters & Crafts | Flip Finder | Farm Finder | Settings)
 
-Settings hosts the player flea level, estimated-fee reduction, default refresh cadence, default
-Flip Finder min-profit, and "open config folder". `TabCount` in `MainWindowViewModel` must stay in
+Settings hosts the player flea level, the fee discount, default refresh cadence, default Flip
+Finder min-profit, the Farm Finder multiple and notification toggle, and "open config folder".
+Farm Finder's "Price it" opens an item in Search (`SearchViewModel.ShowItem`) for the sweet spot. `TabCount` in `MainWindowViewModel` must stay in
 step with the tabs (it clamps the restored tab index).
 
 The shell is a `DockPanel`: update banner docked top, an app header with the **PVP/PVE economy
@@ -118,6 +121,8 @@ mid-write never corrupts a file:
   geometry, PVP/PVE mode, last search + selection. **Written debounced on change, not only on
   close**, so a hard crash still restores the last state. A missing/invalid file falls back to
   defaults and is never fatal.
+- `farm-alerts.json` (`FarmAlertStore`) - Farm Finder spikes already notified ("mode:id" ->
+  last seen), so a restart does not repeat a notification for a spike still running.
 - No secrets/DPAPI store - FleaTrackr holds no credentials.
 
 ## Conventions
@@ -166,12 +171,18 @@ mid-write never corrupts a file:
 - **AwesomeAssertions, not FluentAssertions**: FluentAssertions 8.x moved to a paid commercial
   license, so tests use AwesomeAssertions (Apache-2.0 fork of FA 7, same `.Should()` API,
   `using AwesomeAssertions;`), matching Updatr. Do not reintroduce FluentAssertions.
-- **xunit.v3 held on 3.x**: Avalonia.Headless.XUnit 12.1.4 is built against xunit.v3 3.2.2 and
+- **xunit.v3 held on 3.x**: Avalonia.Headless.XUnit 12.2.1 is still built against xunit.v3 3.2.2 and
   fails discovery (`MissingMethodException` in `AvaloniaFactDiscoverer`) on xunit.v3 4.x. Bump
   only once an Avalonia.Headless.XUnit release targets xunit 4.
 - **Be a good API citizen**: never re-download a dataset without `If-None-Match`, and never
   fetch per item what the snapshot already holds. A watchlist of many fast-refresh items still
-  costs one conditional request per refresh, not one per item.
+  costs one conditional request per refresh, not one per item. The Farm Finder is the one
+  per-item fetcher: ~340 price histories, refreshed at most every 2h, spaced 300ms apart.
+- **Farm Finder thresholds are backtested, not guessed.** Defaults (2.5x the 30-day median of the
+  *lowest* listing, confirmed by 2 readings, items with >= 10 typical offers) come from replaying
+  October 2026 across all 336 items; plain 2x flagged 2-3 noisy items a day. Spike tests replay
+  real histories in `Tests/FleaTrackr.Core.Tests/Fixtures`. Re-run a backtest before changing them.
+  `FarmScanner.Start()` is called by `App`, never by `AppHost`, so tests never hit the live API.
 - **Flea price is not a vendor entry in the data**: read it from `Item.FleaSell`/`FleaBuy`, which
   the mapper synthesizes (see API integration). Do not read `lastLowPrice` directly for "flea sell".
 - **Flea fee rates are live game data - never hard-code them.** `ITarkovApi.GetFleaFeeRatesAsync`

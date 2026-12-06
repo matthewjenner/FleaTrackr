@@ -1,0 +1,94 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:FleaTrackr.App.ViewModels"
+             xmlns:conv="using:FleaTrackr.App.Converters"
+             x:Class="FleaTrackr.App.Views.FarmFinderView"
+             x:DataType="vm:FarmFinderViewModel">
+
+    <DockPanel Margin="8">
+
+        <!-- Intro + controls -->
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+            <TextBlock Grid.Column="0" TextWrapping="Wrap" VerticalAlignment="Center"
+                       Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                       Text="Barter items and food/drink selling far above their own normal (30-day) price - usually because a quest or event suddenly wants them. These are worth farming and listing while the price lasts." />
+            <Button Grid.Column="1" Content="Check now" Command="{Binding CheckNowCommand}" Margin="12,0,0,0"
+                    ToolTip.Tip="Check prices now instead of waiting for the next automatic check (every 10 minutes)." />
+        </Grid>
+
+        <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="2,0,0,8">
+            <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+            <ProgressBar Value="{Binding HistoryProgress}" Maximum="100" Height="4"
+                         IsVisible="{Binding IsBuildingHistory}" />
+        </StackPanel>
+
+        <TextBlock DockPanel.Dock="Top" Margin="2,8,0,0" IsVisible="{Binding IsEmpty}" TextWrapping="Wrap"
+                   Text="Nothing is spiking right now - every watched item is selling within its normal range." />
+
+        <!-- Column headers -->
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,95,95,100,130,90,150,170,90" Margin="12,0,12,4"
+              IsVisible="{Binding HasRows}">
+            <TextBlock Grid.Column="0" Text="Item" Classes="header" />
+            <TextBlock Grid.Column="1" Text="Normal" Classes="header" HorizontalAlignment="Right"
+                       ToolTip.Tip="The item's usual cheapest flea price: the median over the 30 days before the last two (so a fresh spike does not count itself as normal)." />
+            <TextBlock Grid.Column="2" Text="Now" Classes="header" HorizontalAlignment="Right"
+                       ToolTip.Tip="The cheapest flea listing right now - roughly what you would have to undercut to sell." />
+            <TextBlock Grid.Column="3" Text="vs normal" Classes="header" HorizontalAlignment="Right"
+                       ToolTip.Tip="How many times its normal price the item is selling for now, and the highest it reached during this spike." />
+            <TextBlock Grid.Column="4" Text="Offers" Classes="header" HorizontalAlignment="Right"
+                       ToolTip.Tip="How many flea listings there are now, and how many there usually are. Few listings while the price is high means buyers are outrunning supply." />
+            <TextBlock Grid.Column="5" Text="Trend" Classes="header" Margin="12,0,0,0"
+                       ToolTip.Tip="Rising: up at least 10% over the last six hours. Cooling: down at least 25% from this spike's peak - supply is catching up, but it may still pay. Holding: roughly flat." />
+            <TextBlock Grid.Column="6" Text="Since" Classes="header"
+                       ToolTip.Tip="When the price first climbed this high (your local time)." />
+            <TextBlock Grid.Column="7" Text="Wanted by" Classes="header"
+                       ToolTip.Tip="Quests that ask you to hand in or find this item - often the reason for the spike. Hover a row for the full list." />
+        </Grid>
+
+        <!-- Rows -->
+        <ScrollViewer>
+            <ItemsControl ItemsSource="{Binding Rows}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:FarmRowViewModel">
+                        <Border Padding="12,6" BorderThickness="0,0,0,1"
+                                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+                            <Grid ColumnDefinitions="*,95,95,100,130,90,150,170,90">
+                                <StackPanel Grid.Column="0" Spacing="1" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding ShortName}" FontSize="11"
+                                               Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="1" Text="{Binding NormalText}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                                <TextBlock Grid.Column="2" Text="{Binding NowText}" VerticalAlignment="Center" HorizontalAlignment="Right"
+                                           FontWeight="SemiBold" />
+                                <StackPanel Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                    <TextBlock Text="{Binding MultipleText}" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                    <TextBlock Text="{Binding PeakText}" FontSize="10" HorizontalAlignment="Right"
+                                               Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="4" Text="{Binding OffersText}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                                <TextBlock Grid.Column="5" Text="{Binding TrendText}" VerticalAlignment="Center" Margin="12,0,0,0"
+                                           Foreground="{Binding TrendValue, Converter={x:Static conv:SignToBrushConverter.Instance}}" />
+                                <TextBlock Grid.Column="6" Text="{Binding SinceText}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="7" Text="{Binding QuestsText}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding QuestsTip}" />
+                                <Button Grid.Column="8" Content="Price it" Command="{Binding PriceItCommand}"
+                                        HorizontalAlignment="Right" VerticalAlignment="Center"
+                                        ToolTip.Tip="Open this item in the Search tab, where the sweet-spot calculator works out the best price to list it at." />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </DockPanel>
+
+    <UserControl.Styles>
+        <Style Selector="TextBlock.header">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+        </Style>
+    </UserControl.Styles>
+</UserControl>

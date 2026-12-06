@@ -94,6 +94,29 @@ internal sealed class CraftDto
     [JsonPropertyName("productItem")] public StackDto? ProductItem { get; set; }
 }
 
+/// <summary><c>/{mode}/tasks</c>: every quest keyed by id (only what quest demand needs).</summary>
+internal sealed class TasksPayload
+{
+    [JsonPropertyName("tasks")] public Dictionary<string, TaskDto>? Tasks { get; set; }
+}
+
+internal sealed class TaskDto
+{
+    /// <summary>A translation key, resolved via <c>tasks_en</c>.</summary>
+    [JsonPropertyName("name")] public string? Name { get; set; }
+    [JsonPropertyName("objectives")] public List<ObjectiveDto>? Objectives { get; set; }
+}
+
+internal sealed class ObjectiveDto
+{
+    /// <summary>e.g. "giveItem", "findItem", "visit", "shoot".</summary>
+    [JsonPropertyName("type")] public string? Type { get; set; }
+
+    /// <summary>For item objectives, the item ids that satisfy it (any one of them). Other objective
+    /// types can carry other shapes here, so it is read loosely.</summary>
+    [JsonPropertyName("items")] public List<System.Text.Json.JsonElement>? Items { get; set; }
+}
+
 /// <summary>One point of <c>/{mode}/prices/{id}</c>; <see cref="Timestamp"/> is Unix milliseconds.</summary>
 internal sealed class HistPointDto
 {
@@ -103,7 +126,7 @@ internal sealed class HistPointDto
     [JsonPropertyName("timestamp")] public long Timestamp { get; set; }
 
     public HistoricalPricePoint ToModel() =>
-        new(DateTimeOffset.FromUnixTimeMilliseconds(Timestamp), Price, PriceMin, OfferCount ?? 0);
+        new(DateTimeOffset.FromUnixTimeMilliseconds(Timestamp), Price, PriceMin, OfferCount);
 }
 
 /// <summary>An error body some endpoints return, e.g. <c>{"errors":["... unavailable ..."]}</c>.</summary>

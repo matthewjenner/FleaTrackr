@@ -107,6 +107,25 @@ public sealed class TarkovApiClient : ITarkovApi, IDisposable
         return market.FeeRates;
     }
 
+    public async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetQuestDemandAsync(
+        GameMode mode, CancellationToken ct = default)
+    {
+        string m = mode.ToApiValue();
+        await _gate.WaitAsync(ct);
+        try
+        {
+            Task<Fetched<Envelope<TasksPayload>>> tasks = GetResourceAsync<Envelope<TasksPayload>>($"{m}/tasks", SlowTtl, ct);
+            Task<Fetched<Envelope<Dictionary<string, string>>>> names =
+                GetResourceAsync<Envelope<Dictionary<string, string>>>($"{m}/tasks_en", SlowTtl, ct);
+            await Task.WhenAll(tasks, names);
+            return TarkovDataMapper.ToQuestDemand(tasks.Result.Value?.Data?.Tasks, names.Result.Value?.Data);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public async Task<ItemTrades> GetItemTradesAsync(string id, GameMode mode, CancellationToken ct = default)
     {
         Trades trades = await GetTradesAsync(mode, ct);

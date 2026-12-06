@@ -45,6 +45,12 @@ public interface ITarkovApi
     /// </summary>
     Task<FleaFeeRates> GetFleaFeeRatesAsync(GameMode mode, CancellationToken ct = default);
 
+    /// <summary>
+    /// Which quests ask the player to hand in or find each item: item id -> quest names. An item
+    /// that many quests want is likely to be in demand.
+    /// </summary>
+    Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetQuestDemandAsync(GameMode mode, CancellationToken ct = default);
+
     /// <summary>Flea price history for the given item over the last <paramref name="days"/> days.</summary>
     Task<IReadOnlyList<HistoricalPricePoint>> GetPriceHistoryAsync(
         string id, int days, GameMode mode, CancellationToken ct = default);

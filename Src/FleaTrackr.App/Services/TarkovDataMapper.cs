@@ -41,6 +41,7 @@ internal static class TarkovDataMapper
             Id = dto.Id,
             Name = Translate(dto.Name, names),
             ShortName = Translate(dto.ShortName, names),
+            Types = dto.Types ?? [],
             BasePrice = dto.BasePrice,
             Avg24hPrice = dto.Avg24hPrice,
             LastLowPrice = dto.LastLowPrice,
@@ -87,6 +88,33 @@ internal static class TarkovDataMapper
         RequiredItems = ToStacks(dto.RequiredItems, items),
         RewardItems = ToStacks(dto.ProductItem is null ? null : [dto.ProductItem], items),
     };
+
+    /// <summary>
+    /// Item id -> names of the quests whose hand-in ("giveItem") or find ("findItem") objectives
+    /// accept it. An objective often accepts any of several items; each counts.
+    /// </summary>
+    public static Dictionary<string, IReadOnlyList<string>> ToQuestDemand(
+        IReadOnlyDictionary<string, TaskDto>? tasks, IReadOnlyDictionary<string, string>? translations)
+    {
+        var demand = new Dictionary<string, SortedSet<string>>(StringComparer.Ordinal);
+        foreach (TaskDto task in tasks?.Values ?? Enumerable.Empty<TaskDto>())
+        {
+            string quest = Translate(task.Name, translations);
+            foreach (ObjectiveDto objective in task.Objectives ?? [])
+            {
+                if (objective.Type is not ("giveItem" or "findItem")) continue;
+                foreach (System.Text.Json.JsonElement element in objective.Items ?? [])
+                {
+                    if (element.ValueKind != System.Text.Json.JsonValueKind.String) continue;
+                    string id = element.GetString()!;
+                    if (!demand.TryGetValue(id, out SortedSet<string>? quests))
+                        demand[id] = quests = new SortedSet<string>(StringComparer.Ordinal);
+                    quests.Add(quest);
+                }
+            }
+        }
+        return demand.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<string>)kv.Value.ToList(), StringComparer.Ordinal);
+    }
 
     /// <summary>Maps entity id -> English display name, given the entities and their translation table.</summary>
     public static Dictionary<string, string> ResolveNames(

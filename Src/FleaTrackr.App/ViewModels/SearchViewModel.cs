@@ -184,6 +184,23 @@ public sealed partial class SearchViewModel : ViewModelBase
         Query = query; // triggers a debounced search; selection is applied once results load
     }
 
+    /// <summary>
+    /// Searches for <paramref name="item"/> by name and selects it once results arrive (or at once
+    /// if it is already in the list). Used by other tabs to open an item here.
+    /// </summary>
+    public void ShowItem(Item item)
+    {
+        if (Results.FirstOrDefault(r => r.Item.Id == item.Id) is { } row)
+        {
+            SelectedResult = row;
+            return;
+        }
+
+        _pendingSelectId = item.Id;
+        if (Query == item.Name) _ = DebouncedSearchAsync(Query);
+        else Query = item.Name; // triggers the search; the pending selection is applied on results
+    }
+
     /// <summary>Runs the search for the current <see cref="Query"/> immediately (no debounce).</summary>
     public Task SearchAsync(CancellationToken ct = default) => RunSearchAsync(Query, ct);
 

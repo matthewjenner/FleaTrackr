@@ -23,6 +23,9 @@ public static class AppPaths
     /// <summary>Pinned watchlist items with per-item intervals and alert rules: <c>watchlist.json</c>.</summary>
     public static string WatchlistFilePath => Path.Combine(BaseDirectory, "watchlist.json");
 
+    /// <summary>Farm Finder spikes already notified, so a restart does not repeat them: <c>farm-alerts.json</c>.</summary>
+    public static string FarmAlertsFilePath => Path.Combine(BaseDirectory, "farm-alerts.json");
+
     /// <summary>UI/session state for crash-safe restore-on-reopen: <c>session.json</c>.</summary>
     public static string SessionFilePath => Path.Combine(BaseDirectory, "session.json");
 }

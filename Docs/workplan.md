@@ -86,6 +86,14 @@ decisions log. Update it as each phase lands.
   30% x (1 + Hideout Management / 100): None / 30% / 45.3% / custom. At live rates the sweet spot
   is ~51.5x base value (was ~108x at 0.03).
 
+- [x] **v1.2 - Farm Finder.** Core `SpikeDetector` (+ rules/signal/trend) with tests replaying real
+  October histories (WD-40, PAID, a figurine) from `Fixtures/`. App `FarmScanner` (background
+  loop, paced history refresh, live check, quest demand, notify-once with 12h hysteresis via
+  `FarmAlertStore`), `ITarkovApi.GetQuestDemandAsync`, `Item.Types`, nullable history offer
+  counts. New Farm Finder tab (rows, status/progress, "Price it" -> Search), Settings multiple +
+  notification toggle, toast like watchlist alerts. Tests: detector (real + synthetic), scanner,
+  VM, shell.
+
 ## Decisions log
 
 - **No official EFT API exists** -> use the community tarkov.dev GraphQL API
@@ -100,6 +108,10 @@ decisions log. Update it as each phase lands.
   replaced by **AwesomeAssertions 9.6.0** (Apache-2.0 fork, as in Updatr). **xunit.v3 held at
   3.2.2**: Avalonia.Headless.XUnit 12.1.4 breaks on xunit.v3 4.x. Core.Tests stay on xunit v2
   2.9.3 (latest v2).
+- **2026-12-06 dependency refresh**: `global.json` added (SDK 10.0.100, rollForward
+  latestFeature, no prerelease) so the repo stays on the .NET 10 LTS; CI `setup-dotnet` reads it.
+  Avalonia 12.1.4 -> 12.2.1, Test SDK 18.12.0, xunit.runner.visualstudio 4.0.2, coverlet 10.1.1.
+  xunit.v3 still held at 3.2.2: Avalonia.Headless.XUnit 12.2.1 still depends on xunit.v3 3.2.2.
 - **2026-10-31 sweet spot**: the discount setting reuses `FleaFeeReductionPercent` (already
   persisted and used by Flip Finder / Barters) rather than adding a second one; presets None / 30%
   (Intelligence Center 3) / 45% (+ high Hideout Management) / custom. `FleaFee` is left as-is so
@@ -120,3 +132,14 @@ decisions log. Update it as each phase lands.
   match `FleaFee` exactly. 11,209 for a raw 11,209.33 rules out tarkov.dev's round-up, so fees
   round to nearest. The listing box takes the pack total. Recorded in
   `InGameFeeObservationTests`. Still unverified: the hideout discount rule.
+- **2026-11-02 Farm Finder thresholds** (backtest of all 336 flea-tradeable barter/provisions
+  items, October 2026): plain 2x flagged 131 items on daily prices / 282 on single readings.
+  Using the lowest listing (not the average), 2 confirming readings, and >= 10 typical offers,
+  2x still flagged ~67 items Oct 1-28; 2.5x flagged 27 (about one a day, several of them early
+  movers for the same quest) and caught WD-40 ~2h after its Oct 29 onset and PAID at its next
+  reading after a 14h data gap. The Oct 29-31 cluster was the Fuel Shortage quest's hand-in list
+  (soap, shampoo, rat poison, WD-40, PAID, bleach...) - real demand, not noise. Default 2.5x,
+  user-adjustable.
+- **2026-11-02 spike hysteresis**: WD-40 dipped below 2.5x for single readings on Nov 2, which
+  restarted the spike and would have re-notified. The spike start now skips a lone low reading,
+  and a notified spike only ends after 12h unflagged.

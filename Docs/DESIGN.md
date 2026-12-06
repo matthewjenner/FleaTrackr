@@ -41,6 +41,15 @@ Both PVP and PVE players are served via an in-app economy toggle.
    discount is the Settings preset (None / 30% / 45.3% / custom). A note says what the estimate
    assumes and that the in-game listing window shows the exact fee.
 
+6. **Farm Finder** (v1.2) - barter items and food/drink selling far above their own normal price,
+   the early sign that a quest or event has created demand worth farming for (as with PAID and
+   WD-40 in October 2026, which went 8-50x). Compares each item to the median of its own lowest
+   flea price over the previous 30 days (not to base value - many items always sell at a large
+   multiple of base value). Flags at 2.5x (a setting), confirmed by two readings, ignoring thinly
+   traded items. Shows normal vs now, peak, offers now vs usual, Rising/Holding/Cooling, when it
+   started, and the quests that take it; "Price it" opens the sweet-spot calculator. Runs in the
+   background and notifies once per spike, like a watchlist alert.
+
 ## Product principles
 
 - **Near-real-time, honestly labeled** - always show when a price was last updated; never imply

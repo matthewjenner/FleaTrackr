@@ -30,10 +30,17 @@ public sealed class AppHost : IDisposable
 
         Watchlist = new WatchlistService(Api, () => GameMode, new WatchlistStore(AppPaths.WatchlistFilePath));
 
+        // Watches barter and food/drink prices for spikes; rescans at once when the economy or the
+        // spike settings change. Started by the app (not here), so constructing a host in tests
+        // never reaches the live API.
+        FarmScanner = new FarmScanner(Api, () => GameMode, () => Settings, new FarmAlertStore(AppPaths.FarmAlertsFilePath));
+        SettingsChanged += _ => FarmScanner.ScanSoon();
+
         // A mode switch re-baselines watched prices and is part of the restorable session.
         GameModeChanged += mode =>
         {
             Watchlist.InvalidateForModeChange();
+            FarmScanner.ScanSoon();
             UpdateSession(s => s with { GameMode = mode });
         };
 
@@ -49,6 +56,9 @@ public sealed class AppHost : IDisposable
 
     /// <summary>The watchlist (persisted items + live refresh + alerts).</summary>
     public WatchlistService Watchlist { get; }
+
+    /// <summary>Background watch for barter and food/drink items selling far above normal (Farm Finder).</summary>
+    public FarmScanner FarmScanner { get; }
 
     /// <summary>App-wide, non-secret settings. Update via <see cref="UpdateSettings"/>.</summary>
     public AppSettings Settings { get; private set; }
@@ -92,6 +102,7 @@ public sealed class AppHost : IDisposable
     {
         Updates.Dispose();
         Watchlist.Dispose();
+        FarmScanner.Dispose();
         _sessionStore.Dispose(); // flushes any pending session write
         _apiClient.Dispose();
     }

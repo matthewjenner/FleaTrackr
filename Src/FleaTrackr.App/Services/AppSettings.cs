@@ -40,6 +40,15 @@ public sealed record AppSettings
     public bool NotifyOnAlerts { get; init; } = true;
 
     /// <summary>
+    /// Farm Finder: how far above its normal price a barter or food/drink item must sell to be
+    /// flagged (2.5 = 2.5x). The default comes from backtesting October 2026's quest spike.
+    /// </summary>
+    public double FarmSpikeMultiple { get; init; } = 2.5;
+
+    /// <summary>When true, a newly spiking item shows a desktop notification, like a watchlist alert.</summary>
+    public bool NotifyOnFarmSpikes { get; init; } = true;
+
+    /// <summary>
     /// The semver of a release the user explicitly clicked "skip" on. While that version is the
     /// latest, the update banner stays hidden; a newer release re-arms it.
     /// </summary>

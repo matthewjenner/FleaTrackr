@@ -21,6 +21,6 @@ public class ShellTests
         TabControl tabs = window.GetVisualDescendants().OfType<TabControl>().First();
         string[] headers = tabs.Items.OfType<TabItem>().Select(t => t.Header as string).ToArray()!;
 
-        headers.Should().Equal("Search", "Watchlist", "Barters & Crafts", "Flip Finder", "Settings");
+        headers.Should().Equal("Search", "Watchlist", "Barters & Crafts", "Flip Finder", "Farm Finder", "Settings");
     }
 }

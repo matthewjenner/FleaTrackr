@@ -38,6 +38,12 @@ public sealed class FakeTarkovApi : ITarkovApi
     public Task<FleaFeeRates> GetFleaFeeRatesAsync(GameMode mode, CancellationToken ct = default) =>
         Task.FromResult(FeeRates);
 
+    /// <summary>Item id -> quest names the fake reports as wanting it.</summary>
+    public Dictionary<string, IReadOnlyList<string>> QuestDemand { get; } = new();
+
+    public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetQuestDemandAsync(GameMode mode, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<string>>>(QuestDemand);
+
     public Task<IReadOnlyList<Item>> SearchItemsAsync(
         string query, GameMode mode, int limit = 20, CancellationToken ct = default)
     {

@@ -46,6 +46,8 @@ public partial class App : Application
             _mainWindow.Closing += OnMainWindowClosing;
             _host.SettingsChanged += _ => UpdateTrayVisibility();
             _host.Watchlist.AlertTriggered += OnAlertTriggered;
+            _host.FarmScanner.SpikeDetected += OnFarmSpike;
+            _host.FarmScanner.Start();
 
             desktop.ShutdownRequested += (_, _) => _host?.Dispose();
         }
@@ -118,6 +120,22 @@ public partial class App : Application
         _quitting = true;
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             desktop.Shutdown();
+    }
+
+    private void OnFarmSpike(FarmSpike spike)
+    {
+        // Fired off the UI thread by the scanner - marshal before touching UI. Same treatment as a
+        // watchlist alert: tray tooltip plus an in-window toast.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_host?.Settings.NotifyOnFarmSpikes != true) return;
+
+            string message = FarmRowViewModel.NotificationText(spike);
+            if (_tray is not null)
+                _tray.ToolTipText = $"FleaTrackr - {message}";
+
+            _notifications?.Show(new Notification("Worth farming", message, NotificationType.Information));
+        });
     }
 
     private void OnAlertTriggered(TriggeredAlert alert)

@@ -15,7 +15,10 @@ namespace FleaTrackr.App.ViewModels;
 public sealed partial class MainWindowViewModel : ViewModelBase
 {
     /// <summary>Number of tabs in the shell; keep in step with the TabControl in MainWindow.axaml.</summary>
-    private const int TabCount = 5;
+    private const int TabCount = 6;
+
+    /// <summary>Index of the Search tab in the TabControl.</summary>
+    private const int SearchTabIndex = 0;
 
     private readonly AppHost _host;
 
@@ -31,7 +34,15 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Watchlist = new WatchlistViewModel(host);
         BartersCrafts = new BartersCraftsViewModel(host);
         FlipFinder = new FlipFinderViewModel(host);
+        FarmFinder = new FarmFinderViewModel(host);
         Settings = new SettingsViewModel(host);
+
+        // "Price it" on a Farm Finder row opens the item in Search, where the sweet-spot calculator lives.
+        FarmFinder.PriceItRequested += item =>
+        {
+            Search.ShowItem(item);
+            ActiveTabIndex = SearchTabIndex;
+        };
 
         // Restore then persist the Flip Finder's min-profit filter across restarts.
         if (host.Session.FlipMinProfit is { } mp) FlipFinder.MinProfit = mp;
@@ -59,6 +70,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     /// <summary>Backs the Flip Finder tab (trader/flea arbitrage scan).</summary>
     public FlipFinderViewModel FlipFinder { get; }
+
+    /// <summary>Backs the Farm Finder tab (barter and food/drink items selling far above normal).</summary>
+    public FarmFinderViewModel FarmFinder { get; }
 
     /// <summary>Backs the Settings tab.</summary>
     public SettingsViewModel Settings { get; }

@@ -37,6 +37,23 @@ Resilience and politeness: each URL is cached with its ETag and revalidated with
 Concurrent callers share one load. 429 / 5xx -> exponential backoff retry; other failures surface
 the API's own error message.
 
+## Farm Finder (v1.2)
+
+`FarmScanner` (App) runs a background loop: every 10 minutes it takes the barter and food/drink
+items that can go on the flea (~340) from the market snapshot, refreshes any price history older
+than 2 hours (`/{mode}/prices/{id}`, 300ms apart), and asks `SpikeDetector` (Core, pure) for a
+verdict per item, using the snapshot's lowest listing as the live reading. Quest demand comes
+from `/{mode}/tasks` hand-in/find objectives. New spikes raise `SpikeDetected` once; `FarmAlertStore`
+remembers them across restarts, and a spike only ends after 12 hours unflagged, so a price
+hovering near the line does not re-notify. `App` turns `SpikeDetected` into the same toast + tray
+tooltip as watchlist alerts.
+
+`SpikeDetector`: normal = median of daily-median lowest prices over days 3-32 back (daily medians
+make it independent of the history's sampling rate, which is daily before October 2026 and
+2-hourly after); flag when the latest readings are >= multiple x normal for `ConfirmReadings` in a
+row and the item usually has >= `MinTypicalOffers` listings. The spike's start tolerates a lone low
+reading. Trend: Cooling at <= 75% of peak, Rising at >= 110% of six hours ago, else Holding.
+
 ## Non-blocking refresh (P3)
 
 `RefreshScheduler` (App) owns one lightweight `PeriodicTimer`-driven loop per watchlist item, all

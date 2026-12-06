@@ -52,6 +52,12 @@ public sealed class FakeApi : ITarkovApi
     public Task<FleaFeeRates> GetFleaFeeRatesAsync(GameMode mode, CancellationToken ct = default) =>
         Task.FromResult(FeeRates);
 
+    /// <summary>Item id -> quest names the fake reports as wanting it.</summary>
+    public Dictionary<string, IReadOnlyList<string>> QuestDemand { get; } = new();
+
+    public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetQuestDemandAsync(GameMode mode, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<string>>>(QuestDemand);
+
     public Task<IReadOnlyList<Item>> SearchItemsAsync(string query, GameMode mode, int limit = 20, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<Item>>(_items.Values.Where(i => i.Name.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList());
 
@@ -74,8 +80,23 @@ public sealed class FakeApi : ITarkovApi
             _bartersUsing.GetValueOrDefault(id) ?? [],
             _craftsUsing.GetValueOrDefault(id) ?? []));
 
-    public Task<IReadOnlyList<HistoricalPricePoint>> GetPriceHistoryAsync(string id, int days, GameMode mode, CancellationToken ct = default) =>
-        Task.FromResult<IReadOnlyList<HistoricalPricePoint>>([]);
+    private readonly Dictionary<string, List<HistoricalPricePoint>> _history = new();
+
+    /// <summary>Item ids whose price history has been requested, in order (for cadence assertions).</summary>
+    public List<string> HistoryRequests { get; } = [];
+
+    /// <summary>Sets the price history the fake returns for an item.</summary>
+    public FakeApi SetHistory(string id, IEnumerable<HistoricalPricePoint> points)
+    {
+        _history[id] = points.ToList();
+        return this;
+    }
+
+    public Task<IReadOnlyList<HistoricalPricePoint>> GetPriceHistoryAsync(string id, int days, GameMode mode, CancellationToken ct = default)
+    {
+        HistoryRequests.Add(id);
+        return Task.FromResult<IReadOnlyList<HistoricalPricePoint>>(_history.GetValueOrDefault(id) ?? []);
+    }
 }
 
 /// <summary>A <see cref="TimeProvider"/> whose clock is set manually, for deterministic tick tests.</summary>

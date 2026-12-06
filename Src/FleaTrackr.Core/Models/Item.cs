@@ -15,6 +15,12 @@ public sealed record Item
     public required string Name { get; init; }
     public string ShortName { get; init; } = "";
 
+    /// <summary>
+    /// tarkov.dev item type tags, e.g. "barter", "provisions" (food and drink), "noFlea". Empty when
+    /// unknown.
+    /// </summary>
+    public IReadOnlyList<string> Types { get; init; } = [];
+
     /// <summary>Vendor/handbook base price in roubles (always present).</summary>
     public int BasePrice { get; init; }
 
